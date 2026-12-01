@@ -884,7 +884,9 @@ impl Session {
                 recent::note(&mut self.prefs.recent_functions, id, &params);
             }
         }
-        if result.is_ok() && self.depth == 0 && (spec.undoable || id == "formulas.calculateNow" || id == "formulas.calculateSheet")
+        if result.is_ok()
+            && self.depth == 0
+            && (spec.undoable || id == "formulas.calculateNow" || id == "formulas.calculateSheet")
             && let Some((uid, old, _)) = &before
             && !self.in_group(*uid)
             && self.group_epoch == group_epoch

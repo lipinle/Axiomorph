@@ -329,6 +329,44 @@ mod tests {
     }
 
     #[test]
+    fn gc_preserves_undo_redo_and_clipboard_snapshots() {
+        let mut s = Session::new();
+        book(&mut s);
+        set(&mut s, "A1", "=TENSOR.FULL(\"2,2\",2)");
+        let at = CellRef::parse("A1").unwrap();
+        let old = s.doc().unwrap().wb.sheet(0).unwrap().value(at).as_text().unwrap().to_owned();
+        s.execute("edit.copy", json!({"range":"A1"})).unwrap();
+        set(&mut s, "A1", "=TENSOR.FULL(\"2,2\",3)");
+        assert!(s.doc().unwrap().wb.tensors.get(&old).is_none());
+        assert_eq!(s.doc().unwrap().wb.tensors.len(), 1);
+        s.execute("edit.undo", json!({})).unwrap();
+        assert_eq!(s.doc().unwrap().wb.tensors.get(&old).unwrap().values(), &[2.; 4]);
+        s.execute("edit.redo", json!({})).unwrap();
+        assert!(s.doc().unwrap().wb.tensors.get(&old).is_none());
+        book(&mut s);
+        s.execute("edit.pasteSpecial", json!({"what":"values","at":"A1"})).unwrap();
+        assert_eq!(s.doc().unwrap().wb.tensors.get(&old).unwrap().values(), &[2.; 4]);
+        assert_eq!(s.doc().unwrap().wb.sheet(0).unwrap().value(at), Value::from(old));
+        set(&mut s, "B1", "=TENSOR.SUM(A1)");
+        assert_eq!(s.doc().unwrap().wb.sheet(0).unwrap().value(CellRef::parse("B1").unwrap()), Value::number(8.));
+    }
+
+    #[test]
+    fn repeated_tensor_recalculation_reclaims_intermediates() {
+        let mut s = Session::new();
+        book(&mut s);
+        set(&mut s, "A1", "1");
+        set(&mut s, "B1", "=TENSOR.ADD(TENSOR.FULL(\"2,2\",A1),TENSOR(1))");
+        for i in 2..300 {
+            set(&mut s, "A1", &i.to_string());
+            let wb = &s.doc().unwrap().wb;
+            let value = wb.sheet(0).unwrap().value(CellRef::parse("B1").unwrap());
+            assert_eq!(wb.tensors.get(value.as_text().unwrap()).unwrap().values(), &[f64::from(i) + 1.; 4]);
+            assert_eq!(wb.tensors.len(), 1);
+        }
+    }
+
+    #[test]
     fn cross_file_refresh_recalculates_named_tensor() {
         let mut s = Session::new();
         let a = book(&mut s);

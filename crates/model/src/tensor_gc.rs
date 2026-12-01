@@ -136,13 +136,7 @@ mod tests {
         let sh = wb.sheet_mut(0).unwrap();
         sh.cells.set(CellRef::new(100, 100), Cell::value(Value::from(cell.clone())));
         sh.spill.insert(CellRef::new(101, 100), Value::from(spill.clone()));
-        wb.names.push(DefinedName {
-            name: "Kept".into(),
-            scope: None,
-            formula: format!("=\"{name}\""),
-            comment: String::new(),
-            hidden: true,
-        });
+        wb.names.push(DefinedName { name: "Kept".into(), scope: None, formula: format!("=\"{name}\""), comment: String::new(), hidden: true });
         let roots = wb.tensor_gc_roots(&[pin.as_str()]).unwrap();
         assert_eq!(roots, BTreeSet::from([cell, name, spill, pin]));
         assert_eq!(wb.tensors.retain_reachable(&roots).unwrap(), 1);
@@ -162,10 +156,11 @@ mod tests {
     #[ignore = "explicit release memory benchmark"]
     fn tensor_gc_benchmark() {
         let mut wb = Workbook::new();
-        for i in 0..128 {
-            let key = add(&wb, f64::from(i));
+        for i in 0..128_u32 {
+            let data = Arc::new(TensorBuffer::new(vec![32_768], vec![f64::from(i); 32_768]).unwrap());
+            let key = wb.tensors.insert(data).unwrap();
             if i < 32 {
-                wb.sheet_mut(0).unwrap().cells.set(CellRef::new(i as u32, 0), Cell::value(Value::from(key)));
+                wb.sheet_mut(0).unwrap().cells.set(CellRef::new(i, 0), Cell::value(Value::from(key)));
             }
         }
         let before = wb.tensors.logical_payload_bytes();
