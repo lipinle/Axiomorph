@@ -71,7 +71,6 @@ mod updates_ui;
 mod viewports;
 pub mod widgets;
 mod window_ui;
-pub mod wordart;
 
 pub use window_ui::WindowUi;
 

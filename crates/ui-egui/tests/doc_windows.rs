@@ -121,27 +121,6 @@ impl Desk {
         self.app.session.doc_window(uid).unwrap_or_default()
     }
 
-    /// The user presses `key` in the root window.
-    fn key(&mut self, key: egui::Key) -> Vec<(ViewportId, ViewportCommand)> {
-        EVENTS.with(|e| {
-            e.borrow_mut().push(egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE })
-        });
-        let mut sent = self.frame_with(|_, _| {});
-        sent.extend(self.frames(2));
-        sent
-    }
-
-    /// Opens the step editor on a new macro in the active window and edits it, so the draft has
-    /// unsaved changes.
-    fn edited_new_macro(&mut self) {
-        self.app.open_dialog("macroEditor", json!({}));
-        self.frames(3);
-        if let Some(ed) = self.app.macros.editor.as_mut() {
-            ed.draft.steps.push(gridcraft_engine::model::Step::command("cell.set", json!({"cell": "A1", "input": "7"})));
-            ed.dirty = true;
-        }
-        self.frames(2);
-    }
 }
 
 fn sent_to(sent: &[(ViewportId, ViewportCommand)], vp: ViewportId, cmd: &ViewportCommand) -> bool {
@@ -466,63 +445,38 @@ fn arrange_all_lays_out_the_native_windows_active_first() {
 }
 
 #[test]
-#[ignore = "Legacy macro editor workflow is not available in Axiomorph"]
-fn quit_with_the_macro_editor_open_goes_on_once_the_editor_has_closed() {
+fn retired_macro_editor_does_not_block_quitting_a_saved_workbook() {
     let mut desk = Desk::new(false);
-    desk.app.run("macro.save", json!({"macro": {"name": "Kept", "steps": []}})).unwrap();
     let d = desk.app.session.active_mut().unwrap();
     d.saved = d.wb.clone();
-    desk.app.open_dialog("macroEditor", json!({"macro": "Kept"}));
+    desk.app.open_dialog("macroEditor", json!({}));
     desk.frames(3);
-    assert!(desk.app.macros.editor.is_some());
-    // The editor has nothing unsaved, so it closes; then the quit goes on as the app's quit, not
-    // as the editor window's close button (which would close only that workbook's window).
+    assert!(desk.app.macros.editor.is_none(), "retired editor must not open");
     let mut sent = desk.frame_with(|app, ctx| app.request_quit(ctx));
     sent.extend(desk.frames(2));
-    assert!(desk.app.macros.editor.is_none());
     assert!(desk.app.allow_close, "the quit goes on: {sent:?}");
     assert!(sent_to(&sent, ViewportId::ROOT, &ViewportCommand::Close), "{sent:?}");
     assert_eq!(desk.app.session.documents().len(), 1, "the workbook was not closed on its own");
 }
 
 #[test]
-#[ignore = "Legacy macro editor workflow is not available in Axiomorph"]
-fn quit_takes_over_a_workbook_close_waiting_on_the_macro_editor() {
+fn retired_macro_editor_does_not_block_closing_a_saved_workbook() {
     let mut desk = Desk::new(false);
-    let w1 = desk.window_of(0);
+    let d = desk.app.session.active_mut().unwrap();
+    d.saved = d.wb.clone();
     desk.app.open_dialog("macroEditor", json!({}));
     desk.frames(3);
-    if let Some(ed) = desk.app.macros.editor.as_mut() {
-        ed.draft.steps.push(gridcraft_engine::model::Step::command("cell.set", json!({"cell": "A1", "input": "7"})));
-        ed.dirty = true;
-    }
-    desk.frames(2);
-    // Book2 has unsaved changes; Book1, with the editor, is saved.
+    assert!(desk.app.macros.editor.is_none(), "retired editor must not open");
     desk.app.run("file.new", json!({})).unwrap();
     desk.app.run("cell.set", json!({"cell": "A1", "input": "2"})).unwrap();
     desk.frames(3);
-    let w2 = desk.window_of(1);
-    desk.app.enter_window(w1);
+    let first = desk.window_of(0);
+    desk.app.enter_window(first);
     desk.frames(2);
-    // File › Close on Book1 waits on the editor's question; then Quit takes over.
-    let r = desk.app.run("file.close", json!({})).unwrap();
-    assert_eq!(r["closed"], false);
+    desk.app.run("file.close", json!({})).unwrap();
     desk.frames(3);
-    desk.frame_with(|app, ctx| app.request_quit(ctx));
-    // Don't Save (the question's answer closes the editor without saving).
-    if let Some(ed) = desk.app.macros.editor.as_mut() {
-        ed.ask_close = false;
-        ed.dirty = false;
-        ed.close_requested = true;
-    }
-    desk.frames(3);
+    assert_eq!(desk.app.session.documents().len(), 1, "the saved workbook closes normally");
     assert!(desk.app.macros.editor.is_none());
-    // The quit asks about Book2 in its window, as the quit's question, not as a File › Close.
-    assert_eq!(desk.app.session.active_window(), Some(w2));
-    let d = desk.app.dialog.as_ref().expect("Book2 is asked about");
-    assert_eq!(d.name(), "saveChanges");
-    assert_eq!(d.values.get("quit"), Some(&json!(true)), "{:?}", d.values);
-    assert_eq!(desk.app.session.documents().len(), 2, "nothing closed before the answer");
 }
 
 #[test]

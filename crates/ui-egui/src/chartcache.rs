@@ -367,7 +367,7 @@ mod tests {
     }
 
     fn exec(h: &mut Harness, id: &str, params: serde_json::Value) {
-        if id == "pageLayout.themeColors" {
+        if id == "pageLayout.theme" {
             h.state_mut().session.execute_legacy_fixture(id, params).unwrap();
         } else {
             h.state_mut().session.execute(id, params).unwrap();
@@ -419,7 +419,7 @@ mod tests {
                 Box::new(|h| {
                     exec(
                         h,
-                        "pageLayout.themeColors",
+                        "pageLayout.theme",
                         json!({"colors": ["#000000", "#FFFFFF", "#44546A", "#E7E6E6", "#C00000", "#ED7D31", "#A5A5A5", "#FFC000", "#5B9BD5", "#70AD47", "#0563C1", "#954F72"]}),
                     )
                 }),

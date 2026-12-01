@@ -253,6 +253,7 @@ pub(crate) fn legacy_fixture_spec(id: &str) -> Option<&'static CommandSpec> {
             | "wordArt.set"
             | "macro.save"
             | "pageLayout.themeColors"
+            | "pageLayout.theme"
     ) {
         return None;
     }
@@ -1074,6 +1075,8 @@ mod scientific_scope_tests {
             "insert.picture",
             "draw.stroke",
             "data.flashFill",
+            "pageLayout.theme",
+            "pageLayout.themeColors",
         ] {
             assert!(matches!(s.execute(id, serde_json::json!({})), Err(EngineError::UnknownCommand(_))), "{id}");
             assert!(std::sync::Arc::ptr_eq(&before, &s.doc().unwrap().wb), "{id}");
