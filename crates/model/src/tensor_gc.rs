@@ -95,7 +95,10 @@ fn traceable(expr: &Expr, remaining: &mut usize) -> bool {
         safe &= match node {
             Expr::Number(_) | Expr::Text(_) | Expr::Bool(_) | Expr::Error(_) | Expr::Ref(_) | Expr::Name(_) | Expr::Missing => true,
             Expr::Array(_) | Expr::Paren(_) => true,
-            Expr::Binary(op, ..) => matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Pow | BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge),
+            Expr::Binary(op, ..) => matches!(
+                op,
+                BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Pow | BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge
+            ),
             Expr::Call(name, _) => matches!(
                 name.as_str(),
                 "TENSOR"
@@ -207,7 +210,7 @@ impl Workbook {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Cell, DefinedName};
+    use crate::{Cell, DefinedName, Formula, PyCode};
     use gridcraft_core::{CellRef, TensorBuffer, Value};
     use std::sync::Arc;
 
@@ -235,8 +238,6 @@ mod tests {
 
     #[test]
     fn dynamic_formulas_and_python_fail_closed() {
-        use crate::{Formula, PyCode};
-
         let mut wb = Workbook::new();
         let key = add(&wb, 7.);
         let (prefix, digest) = key.split_at(5);
@@ -250,11 +251,10 @@ mod tests {
             assert!(wb.tensor_gc_roots(&[]).is_none());
             assert!(wb.tensors.get(&key).is_some());
         }
-        let mut python = Cell::default();
-        python.py = Some(Arc::new(PyCode::new("1")));
+        let python = Cell { py: Some(Arc::new(PyCode::new("1"))), ..Cell::default() };
         wb.sheet_mut(0).unwrap().cells.set(CellRef::new(0, 0), python);
         assert!(wb.tensor_gc_roots(&[]).is_none());
-        wb.sheet_mut(0).unwrap().cells.remove(CellRef::new(0, 0));
+        let _ = wb.sheet_mut(0).unwrap().cells.remove(CellRef::new(0, 0));
         wb.names.push(DefinedName {
             name: "Dynamic".into(),
             scope: None,
@@ -284,7 +284,8 @@ mod tests {
             let data = Arc::new(TensorBuffer::new(vec![32_768], vec![f64::from(i); 32_768]).unwrap());
             let key = wb.tensors.insert(data).unwrap();
             if i < 32 {
-                wb.sheet_mut(0).unwrap().cells.set(CellRef::new(i, 0), Cell::value(Value::from(key)));
+                let cell = Cell { value: Value::from(key), ..Cell::formula(Formula::new("=TENSOR.FULL(\"32768\",1)")) };
+                wb.sheet_mut(0).unwrap().cells.set(CellRef::new(i, 0), cell);
             }
         }
         let before = wb.tensors.logical_payload_bytes();
