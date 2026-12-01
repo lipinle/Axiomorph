@@ -54,3 +54,7 @@ Added native session commands to enumerate open workbooks, link validated tensor
 ### Before Phase 6 — Large tensor storage
 
 Implemented workbook-owned content-addressed Float64 buffers and AXT2 handles, replacing the 1,900-element worksheet bridge limit with the engine's 8,388,608-element cap. Added pool budgets, Arc sharing, exact-bit JSON serialization, cross-workbook payload transfer, export refusal and basic cell summaries. Added four tests; all still pending batch verification. Safe garbage collection, zero-copy engine adapters, clipboard integration and full-size persistence profiling remain follow-up tasks.
+
+### Phase 6 — Tensor Explorer and UI
+
+Implemented a native Tensor ribbon with Explorer, Workspace and Named Tensors. Explorer resolves AXT2 buffers without copying the full tensor, supports row/column axis selection, fixed coordinates, 12×8 pages, heatmap, exact-value tooltips and explicit full-object min/max/mean. Workspace dialog connects open documents by UID and refreshes/disconnects named snapshots with status display. Three UI-helper tests added. Pending batch build, actual rendering/interaction checks, localization/keytips, persistent dimension names and live workspace refresh.

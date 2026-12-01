@@ -56,3 +56,5 @@ Phase 4 adds 25 `TENSOR.*`/`TENSOR` worksheet functions and named references thr
 Phase 5 introduces explicit three-workbook tensor snapshot links, cycle checks and staleness inspection. Links are manual-refresh and session-only; persisted values are snapshots, not live external formulas. No automatic file access. See the tensor README for command details and current limits.
 
 Native large-tensor storage replaces new AXT1 results with workbook-owned Float64 payloads and short AXT2 handles. The source implementation targets 8,388,608 elements per object and a 256 MiB raw-data pool per workbook snapshot. Native JSON persistence and explicit cross-file transfer are included; validation and safe reclamation are pending.
+
+Phase 6 adds a native Tensor ribbon, paginated read-only multidimensional explorer, visible-page heatmap, on-demand full tensor statistics, and a cross-workbook snapshot manager. Named tensors reuse Name Manager. GUI/build verification is pending.

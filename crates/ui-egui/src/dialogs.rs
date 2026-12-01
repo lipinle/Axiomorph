@@ -29,6 +29,8 @@ mod show;
 mod sort_dialog;
 mod spelling;
 mod zoom;
+#[cfg(not(target_arch = "wasm32"))]
+mod tensor;
 
 use analysis::toolpak_defaults;
 use charts::select_chart;
@@ -1038,6 +1040,10 @@ impl Dialog {
             ),
             "sort" => sort_dialog::open(app, &params)?,
             "nameManager" => Dialog::custom("nameManager", "Name Manager", json!({})),
+            #[cfg(not(target_arch = "wasm32"))]
+            "tensorExplorer" => tensor::open(app, false)?,
+            #[cfg(not(target_arch = "wasm32"))]
+            "tensorWorkspace" => tensor::open(app, true)?,
             "pasteName" => {
                 // F3 opens it only when the workbook has names to paste, as in Excel.
                 let names = pasteable_names(app);
