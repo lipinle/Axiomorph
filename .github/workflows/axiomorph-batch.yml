@@ -1,13 +1,8 @@
 name: Axiomorph - Batch Validation
 
-# One explicit validation push or manual dispatch; ordinary development pushes do not run the batch.
-# Selective push markers reuse prior passing checks only when their inputs are unchanged.
-# [validate-phase9-bench] selects benchmark, rustfmt and Clippy; [validate-phase9] selects all.
-# [validate-memory] selects model/engine affected checks and the GC benchmark.
-# GC safety changes reuse the same matrix; no additional jobs.
-# [validate-rustfmt] selects only formatting after whitespace-only fixes.
-# [validate-phase11] selects build, regression, rustfmt and Clippy for snapshot and worker changes.
-# For other scopes, dispatch with an explicit JSON list of required checks.
+# Explicit validation pushes or manual dispatch only.
+# 20 independent shards; old validation markers and manual aliases remain supported.
+# Exact shard names can be dispatched to retry only affected checks.
 on:
   push:
     branches: [scientific-scope]
@@ -16,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       checks:
-        description: "JSON list of checks; select all for release validation"
+        description: "JSON list of check aliases or exact shard names; default selects all"
         type: string
         default: '["native-build","tensor-tests","regression","rustfmt","clippy","benchmark"]'
       release_build:
@@ -32,36 +27,139 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  plan:
+    name: Select validation shards
+    if: github.repository == 'lipinle/Axiomorph' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-phase9]') || contains(github.event.head_commit.message, '[validate-phase9-bench]') || contains(github.event.head_commit.message, '[validate-memory]') || contains(github.event.head_commit.message, '[validate-rustfmt]') || contains(github.event.head_commit.message, '[validate-phase11]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Expand aliases and verify workspace coverage
+        id: select
+        env:
+          EVENT: ${{ github.event_name }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+          REQUESTED: ${{ inputs.checks }}
+        run: |
+          python3 - <<'PY'
+          import glob
+          import json
+          import os
+          import pathlib
+          import tomllib
+
+          rows = {
+              "build-desktop": {"kind":"build","packages":["gridcraft"]},
+              "build-other": {"kind":"build","packages":["gridcraft-ui-egui","gridcraft-engine","gridcraft-calc","gridcraft-xlsx","gridcraft-formula","gridcraft-functions","gridcraft-core","gridcraft-model","gridcraft-numfmt","gridcraft-chart","gridcraft-math","gridcraft-pdf","gridcraft-cli","gridcraft-mcp","gridcraft-sandbox","xtask","axiomorph-tensor"]},
+              "tensor-tests": {"kind":"test","packages":["axiomorph-tensor"]},
+              "regression-desktop": {"kind":"test","packages":["gridcraft"],"features":"gridcraft-engine/test-support"},
+              "regression-ui": {"kind":"test","packages":["gridcraft-ui-egui"],"features":"gridcraft-engine/test-support"},
+              "regression-engine": {"kind":"test","packages":["gridcraft-engine"],"features":"gridcraft-engine/test-support"},
+              "regression-calc": {"kind":"test","packages":["gridcraft-calc"],"features":""},
+              "regression-xlsx": {"kind":"test","packages":["gridcraft-xlsx"],"features":"gridcraft-xlsx/test-support,gridcraft-model/test-support"},
+              "regression-formulas": {"kind":"test","packages":["gridcraft-formula","gridcraft-functions"],"features":""},
+              "regression-core": {"kind":"test","packages":["gridcraft-core","gridcraft-model","gridcraft-numfmt"],"features":"gridcraft-model/test-support"},
+              "regression-data": {"kind":"test","packages":["gridcraft-chart","gridcraft-math","gridcraft-pdf"],"features":""},
+              "regression-cli-mcp": {"kind":"test","packages":["gridcraft-cli","gridcraft-mcp"],"features":"gridcraft-engine/test-support"},
+              "regression-tools": {"kind":"test","packages":["gridcraft-sandbox","xtask"],"features":""},
+              "rustfmt": {"kind":"fmt","packages":[]},
+              "clippy-desktop": {"kind":"clippy","packages":["gridcraft","gridcraft-ui-egui"],"features":"gridcraft-engine/test-support"},
+              "clippy-engine": {"kind":"clippy","packages":["gridcraft-engine","gridcraft-model","gridcraft-xlsx","gridcraft-cli","gridcraft-mcp"],"features":"gridcraft-engine/test-support,gridcraft-model/test-support,gridcraft-xlsx/test-support"},
+              "clippy-core": {"kind":"clippy","packages":["gridcraft-calc","gridcraft-formula","gridcraft-functions","gridcraft-core","gridcraft-numfmt","gridcraft-chart","gridcraft-math","gridcraft-pdf","gridcraft-sandbox","xtask","axiomorph-tensor"]},
+              "benchmark-tensor-single": {"kind":"bench-single","packages":[]},
+              "benchmark-tensor-parallel": {"kind":"bench-parallel","packages":[]},
+              "benchmark-gc": {"kind":"bench-gc","packages":[]},
+          }
+          regression = [name for name in rows if name.startswith("regression-")]
+          build = [name for name in rows if name.startswith("build-")]
+          clippy = [name for name in rows if name.startswith("clippy-")]
+          tensor_bench = ["benchmark-tensor-single", "benchmark-tensor-parallel"]
+          aliases = {
+              "native-build": build,
+              "regression": regression + ["tensor-tests"],
+              "clippy": clippy,
+              "benchmark": tensor_bench + ["benchmark-gc"],
+          }
+          # Refuse a silently omitted or duplicated default workspace member.
+          manifest = tomllib.loads(pathlib.Path("Cargo.toml").read_text())
+          expected = set()
+          for pattern in manifest["workspace"]["default-members"]:
+              for directory in glob.glob(pattern):
+                  package = pathlib.Path(directory) / "Cargo.toml"
+                  if package.is_file():
+                      expected.add(tomllib.loads(package.read_text())["package"]["name"])
+          for names in (build, regression + ["tensor-tests"], clippy):
+              covered = [p for name in names for p in rows[name]["packages"]]
+              if len(covered) != len(set(covered)) or set(covered) != expected:
+                  raise SystemExit(f"Shard coverage mismatch: missing={expected - set(covered)}, unexpected={set(covered) - expected}")
+          if len(rows) != 20:
+              raise SystemExit("Unexpected validation matrix size")
+
+          if os.environ["EVENT"] == "workflow_dispatch":
+              requested = json.loads(os.environ["REQUESTED"])
+              if not isinstance(requested, list) or not requested or any(not isinstance(x, str) for x in requested):
+                  raise SystemExit("checks must be a nonempty JSON list of names")
+          else:
+              message = os.environ["MESSAGE"]
+              if "[validate-rustfmt]" in message:
+                  requested = ["rustfmt"]
+              elif "[validate-phase11]" in message:
+                  requested = build + regression + clippy + ["rustfmt"]
+              elif "[validate-phase9-bench]" in message:
+                  requested = clippy + tensor_bench + ["rustfmt"]
+              elif "[validate-memory]" in message:
+                  requested = build + regression + clippy + ["rustfmt", "benchmark-gc"]
+              else:
+                  requested = list(rows)
+          selected = []
+          for name in requested:
+              if name not in aliases and name not in rows:
+                  raise SystemExit(f"Unknown validation check: {name}")
+              for shard in aliases.get(name, [name]):
+                  if shard not in selected:
+                      selected.append(shard)
+          include = []
+          for name in selected:
+              row = rows[name]
+              include.append({
+                  "check": name,
+                  "kind": row["kind"],
+                  "packages": " ".join(row["packages"]),
+                  "features": row.get("features", ""),
+              })
+          print(f"Selected {len(include)} validation shards: {', '.join(selected)}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write("matrix=" + json.dumps({"include": include}, separators=(",", ":")) + "\n")
+          PY
+
   validate:
     name: ${{ matrix.check }}
-    if: github.repository == 'lipinle/Axiomorph' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-phase9]') || contains(github.event.head_commit.message, '[validate-phase9-bench]') || contains(github.event.head_commit.message, '[validate-memory]') || contains(github.event.head_commit.message, '[validate-rustfmt]') || contains(github.event.head_commit.message, '[validate-phase11]'))
+    needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     strategy:
       fail-fast: false
-      max-parallel: 6
-      matrix:
-        check: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.checks || contains(github.event.head_commit.message, '[validate-rustfmt]') && '["rustfmt"]' || contains(github.event.head_commit.message, '[validate-phase11]') && '["native-build","regression","rustfmt","clippy"]' || contains(github.event.head_commit.message, '[validate-phase9-bench]') && '["rustfmt","clippy","benchmark"]' || contains(github.event.head_commit.message, '[validate-memory]') && '["native-build","regression","rustfmt","clippy","benchmark"]' || '["native-build","tensor-tests","regression","rustfmt","clippy","benchmark"]') }}
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: "0"
+      # Keep normal dev/test assertions, but avoid generating large debug symbol files in CI.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
       CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
       CRAFT_FONTS_REQUIRED: "1"
     steps:
-      - name: Validate requested check
-        env:
-          CHECK: ${{ matrix.check }}
-        run: |
-          case "$CHECK" in
-            native-build|tensor-tests|regression|rustfmt|clippy|benchmark) ;;
-            *) echo "Unknown validation check: $CHECK" >&2; exit 1 ;;
-          esac
       - name: Check out the selected development revision
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - name: Check out pinned test fonts
-        if: contains(fromJSON('["native-build","regression","clippy"]'), matrix.check)
+        if: contains(fromJSON('["build","test","clippy"]'), matrix.kind) && matrix.check != 'tensor-tests'
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: storytold/craft-fonts
@@ -69,7 +167,7 @@ jobs:
           path: craft-fonts
           persist-credentials: false
       - name: Install native Linux dependencies
-        if: contains(fromJSON('["native-build","regression","clippy"]'), matrix.check)
+        if: contains(fromJSON('["build","test","clippy"]'), matrix.kind) && matrix.check != 'tensor-tests'
         run: |
           sudo apt-get update
           sudo apt-get install -y pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgtk-3-dev libfontconfig1-dev libfreetype-dev mesa-vulkan-drivers libvulkan1 xvfb
@@ -80,46 +178,56 @@ jobs:
           rustup component add rustfmt clippy
           rustc --version
           cargo --version
-      - name: Cache Cargo dependency sources
-        if: matrix.check != 'rustfmt'
-        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+      - name: Cache compiled Cargo dependencies and sources
+        if: matrix.kind != 'fmt'
+        uses: Swatinem/rust-cache@779680da715d629ac1d338a641029a2f4372abb5 # v2.8.2
         with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-          key: cargo-sources-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: |
-            cargo-sources-${{ runner.os }}-${{ runner.arch }}-
-      - name: Compile native default workspace
-        if: matrix.check == 'native-build'
-        run: cargo build --locked
-      - name: Compile optimized Linux binaries
-        if: matrix.check == 'native-build' && inputs.release_build
-        run: cargo build --locked --release -p gridcraft -p gridcraft-cli
-      - name: Test tensor engine independently
-        if: matrix.check == 'tensor-tests'
-        run: cargo test --locked -p axiomorph-tensor --no-fail-fast
-      - name: Run default workspace regression tests
-        if: matrix.check == 'regression'
-        run: xvfb-run -a cargo test --locked --no-fail-fast --features gridcraft-engine/test-support
-      - name: Check formatting
-        if: matrix.check == 'rustfmt'
-        run: cargo fmt --all -- --check
-      - name: Check Clippy
-        if: matrix.check == 'clippy'
-        run: cargo clippy --locked --all-targets --features gridcraft-engine/test-support -- -D warnings
-      - name: Benchmark tensor CPU and peak process memory
-        if: matrix.check == 'benchmark' && !contains(github.event.head_commit.message, '[validate-memory]')
+          key: batch-v2-${{ matrix.check }}
+          cache-on-failure: true
+      - name: Run validation shard
+        env:
+          CHECK: ${{ matrix.check }}
+          KIND: ${{ matrix.kind }}
+          PACKAGES: ${{ matrix.packages }}
+          FEATURES: ${{ matrix.features }}
+          RELEASE_BUILD: ${{ inputs.release_build }}
+        shell: bash
         run: |
-          cargo bench --locked -p axiomorph-tensor --bench cpu --no-run
-          RAYON_NUM_THREADS=1 /usr/bin/time -v cargo bench --locked -p axiomorph-tensor --bench cpu
-          /usr/bin/time -v cargo bench --locked -p axiomorph-tensor --bench cpu
-      - name: Benchmark workbook tensor GC
-        if: matrix.check == 'benchmark' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-memory]'))
-        run: |
-          cargo test --locked --release -p gridcraft-model tensor_gc_benchmark --no-run
-          /usr/bin/time -v cargo test --locked --release -p gridcraft-model tensor_gc_benchmark -- --ignored --nocapture
+          set -euo pipefail
+          package_args=()
+          read -ra packages <<< "$PACKAGES"
+          for package in "${packages[@]}"; do
+            package_args+=(-p "$package")
+          done
+          feature_args=()
+          if [[ -n "$FEATURES" ]]; then
+            feature_args+=(--features "$FEATURES")
+          fi
+          case "$KIND" in
+            build)
+              cargo build --locked "${package_args[@]}"
+              if [[ "$RELEASE_BUILD" == true ]]; then
+                if [[ "$CHECK" == build-desktop ]]; then
+                  cargo build --locked --release -p gridcraft
+                else
+                  cargo build --locked --release -p gridcraft-cli
+                fi
+              fi
+              ;;
+            test)
+              if [[ "$CHECK" == tensor-tests ]]; then
+                cargo test --locked "${package_args[@]}" --no-fail-fast
+              else
+                xvfb-run -a cargo test --locked "${package_args[@]}" --no-fail-fast "${feature_args[@]}"
+              fi
+              ;;
+            fmt) cargo fmt --all -- --check ;;
+            clippy) cargo clippy --locked "${package_args[@]}" --all-targets "${feature_args[@]}" -- -D warnings ;;
+            bench-single) RAYON_NUM_THREADS=1 /usr/bin/time -v cargo bench --locked -p axiomorph-tensor --bench cpu ;;
+            bench-parallel) /usr/bin/time -v cargo bench --locked -p axiomorph-tensor --bench cpu ;;
+            bench-gc) /usr/bin/time -v cargo test --locked --release -p gridcraft-model tensor_gc_benchmark -- --ignored --nocapture ;;
+            *) echo "Unknown shard kind: $KIND" >&2; exit 1 ;;
+          esac
       - name: Verify the committed lockfile was not changed
         if: ${{ !cancelled() }}
         run: git diff --exit-code -- Cargo.lock
