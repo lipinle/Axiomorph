@@ -48,7 +48,7 @@ fn space_toggles_a_checkbox_cell_without_editing_it() {
     let mut s = Session::new();
     s.new_workbook();
     s.execute("cell.set", json!({"cell": "B2", "input": "FALSE"})).unwrap();
-    s.execute("insert.checkbox", json!({"range": "B2"})).unwrap();
+    s.execute_legacy_fixture("insert.checkbox", json!({"range": "B2"})).unwrap();
     s.execute("selection.set", json!({"range": "B2"})).unwrap();
     let mut h = harness(s);
     assert_eq!(value(&h, "B2"), Some(Value::Bool(false)));

@@ -367,7 +367,11 @@ mod tests {
     }
 
     fn exec(h: &mut Harness, id: &str, params: serde_json::Value) {
-        h.state_mut().session.execute(id, params).unwrap();
+        if id == "pageLayout.themeColors" {
+            h.state_mut().session.execute_legacy_fixture(id, params).unwrap();
+        } else {
+            h.state_mut().session.execute(id, params).unwrap();
+        }
     }
 
     #[test]
