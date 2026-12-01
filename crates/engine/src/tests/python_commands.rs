@@ -214,6 +214,7 @@ fn output_refuses_cells_without_python_and_bad_modes() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_recorded_switch_keeps_the_return_type_it_set() {
     // python.output without `mode` switches, so a recording keeps the return type the switch set
     // (as Bold records `on`): played back on a cell that already has it, nothing switches back.

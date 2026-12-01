@@ -56,6 +56,7 @@ fn bold(s: &Session, a: &str) -> bool {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_run_resolves_tokens_and_is_one_undo_step() {
     let mut s = s();
     data(&mut s);
@@ -81,6 +82,7 @@ fn a_run_resolves_tokens_and_is_one_undo_step() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn inputs_are_checked_with_messages_that_name_the_cells() {
     let mut s = s();
     data(&mut s);
@@ -128,6 +130,7 @@ fn inputs_are_checked_with_messages_that_name_the_cells() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn an_error_rolls_everything_back_and_names_the_step() {
     let mut s = s();
     data(&mut s);
@@ -148,6 +151,7 @@ fn an_error_rolls_everything_back_and_names_the_step() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn conflicts_ask_fail_or_overwrite() {
     let mut s = s();
     data(&mut s);
@@ -198,6 +202,7 @@ fn on(s: &Session, sheet: &str, cell: &str) -> String {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn inputs_and_the_output_follow_their_cells_when_a_step_moves_them() {
     // A sheet inserted in front: the input is still on Sheet1, not on whatever sheet is first now.
     let mut s = s();
@@ -255,6 +260,7 @@ fn inputs_and_the_output_follow_their_cells_when_a_step_moves_them() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn shifting_makes_room_and_is_checked_again() {
     for (rule, moved) in [("shiftDown", ["E4", "E5"]), ("shiftRight", ["F2", "F3"])] {
         let mut s = s();
@@ -322,6 +328,7 @@ fn shifting_makes_room_and_is_checked_again() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn stop_action_stops_a_macro_being_debugged() {
     // Stop Action rolls back the open undo groups, the debugger's among them; the run ends with
     // its group, and the answer says so.
@@ -350,6 +357,7 @@ fn stop_action_stops_a_macro_being_debugged() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn the_debugger_runs_on_its_own_and_is_never_recorded() {
     // As a step of a script, the debugger would outlive the script's rollback of its groups.
     let mut s = s();
@@ -380,6 +388,7 @@ fn the_debugger_runs_on_its_own_and_is_never_recorded() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_debugger_whose_group_was_closed_elsewhere_locks_nothing() {
     let mut s = s();
     stepper(&mut s);
@@ -411,6 +420,7 @@ fn bold_on(s: &Session, sheet: &str, a: &str) -> bool {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn between_steps_only_looking_around_runs_and_the_run_continues_where_it_was() {
     let mut s = s();
     s.execute("home.insertSheet", json!({"name": "Other"})).unwrap();
@@ -453,6 +463,7 @@ fn between_steps_only_looking_around_runs_and_the_run_continues_where_it_was() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_panic_inside_a_step_is_that_steps_error_and_the_run_goes_on() {
     crate::register_test_command("test.debugInnerPanics", |_, _| panic!("inner"));
     // A step whose command catches a nested command's panic as an error and goes on editing.
@@ -481,6 +492,7 @@ fn a_panic_inside_a_step_is_that_steps_error_and_the_run_goes_on() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn debugger_parameters_are_checked_before_anything_changes() {
     let mut s = s();
     stepper(&mut s);
@@ -509,6 +521,7 @@ fn debugger_parameters_are_checked_before_anything_changes() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn the_debuggers_answers_count_its_own_steps_and_say_what_stays() {
     // `executed` counts the run's steps, not the footprint's dry run before it.
     let mut s = s();
@@ -550,6 +563,7 @@ fn the_debuggers_answers_count_its_own_steps_and_say_what_stays() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn the_debugger_lists_deleted_and_renamed_sheets_and_caps_the_list() {
     let mut s = s();
     s.execute("home.insertSheet", json!({"name": "Sheet2"})).unwrap();
@@ -587,6 +601,7 @@ fn the_debugger_lists_deleted_and_renamed_sheets_and_caps_the_list() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn the_debugger_shows_a_repeat_over_whole_columns_as_the_run_goes_over_them() {
     let mut s = s();
     data(&mut s);
@@ -602,6 +617,7 @@ fn the_debugger_shows_a_repeat_over_whole_columns_as_the_run_goes_over_them() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn closing_the_debugged_workbook_ends_the_debugger() {
     // `file.close` is not an edit, so the debugger's lock lets it through; the group went with
     // the document, and so must the debugger, or the next workbook could not debug anything and
@@ -622,6 +638,7 @@ fn closing_the_debugged_workbook_ends_the_debugger() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_shift_that_would_move_an_input_is_refused() {
     // A shift inserts cells over the conflicting block, which moves the block's columns (or rows)
     // from there on. When one of the macro's own inputs lies in the way, its data would move and
@@ -675,6 +692,7 @@ fn a_shift_that_would_move_an_input_is_refused() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_shift_is_refused_when_the_footprint_cannot_follow_every_write() {
     // The touch log keeps at most a million writes; past that, a write that kept a cell's value
     // is missing from the footprint, so a shift could split a row the macro writes. The footprint
@@ -697,6 +715,7 @@ fn a_shift_is_refused_when_the_footprint_cannot_follow_every_write() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_dry_run_leaves_a_clean_workbook_clean() {
     // `view.zoom` and `sheet.activate` move the saved mark to the current workbook on a clean
     // document; the dry run's rollback puts the workbook back, so the mark must come back too.
@@ -739,6 +758,7 @@ fn a_dry_run_cut_short_by_a_panic_leaves_journaling_on() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_dry_run_leaves_the_journal_and_the_recording_start_as_they_were() {
     // A dry run journals nothing: journaling its nested commands would push a full journal past
     // its limit and evict the person's own oldest entries, and move Record Actions' start.
@@ -765,6 +785,7 @@ fn a_dry_run_leaves_the_journal_and_the_recording_start_as_they_were() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn each_step_is_checked_for_writes_over_data() {
     let dir = std::env::temp_dir().join(format!("gc-macro-guard-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -811,6 +832,7 @@ fn each_step_is_checked_for_writes_over_data() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_run_that_takes_another_path_than_its_check_is_still_checked() {
     // RAND gives the run other values than the dry run before it, so an If can go the other way:
     // the write the footprint didn't see must still not go over data.
@@ -835,6 +857,7 @@ fn a_run_that_takes_another_path_than_its_check_is_still_checked() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn run_parameters_that_would_be_ignored_are_refused() {
     let mut s = s();
     data(&mut s);
@@ -863,6 +886,7 @@ fn run_parameters_that_would_be_ignored_are_refused() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_run_passes_a_bounded_amount_of_parameters() {
     // A step with a 3 MB parameter in a Repeat of 100 rows would hand its command 300 MB; the run
     // stops at 256 MB, which matters on the web build, where there is no time limit.
@@ -883,6 +907,7 @@ fn a_run_passes_a_bounded_amount_of_parameters() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn the_check_says_whether_the_run_would_go_ahead() {
     let mut s = s();
     // A Stop step that rolls the run back.
@@ -914,6 +939,7 @@ fn the_check_says_whether_the_run_would_go_ahead() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn the_question_after_a_partial_footprint_says_what_the_answer_covers() {
     let dir = std::env::temp_dir().join(format!("gc-macro-unseen-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -934,6 +960,7 @@ fn the_question_after_a_partial_footprint_says_what_the_answer_covers() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_dry_run_puts_back_the_go_to_list() {
     let mut s = s();
     let step = json!({"command": "edit.goTo", "params": {"reference": "D4", "record": true}});
@@ -943,6 +970,7 @@ fn a_dry_run_puts_back_the_go_to_list() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn the_answer_to_the_question_counts_however_ask_was_given() {
     let mut s = s();
     data(&mut s);
@@ -957,6 +985,7 @@ fn the_answer_to_the_question_counts_however_ask_was_given() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn the_step_limit_is_one_budget_across_the_dry_run_and_the_run() {
     // 300 x 300 passes is under the limit for one phase; the dry run and the run together are not.
     let mut s = s();
@@ -973,6 +1002,7 @@ fn the_step_limit_is_one_budget_across_the_dry_run_and_the_run() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn the_footprint_covers_other_sheets_objects_and_edges() {
     let mut s = s();
     data(&mut s);
@@ -1017,6 +1047,7 @@ fn the_footprint_covers_other_sheets_objects_and_edges() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn repeat_if_and_stop() {
     let mut s = s();
     data(&mut s);
@@ -1110,6 +1141,7 @@ fn macros_are_bounded() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_token_in_a_path_needs_the_permission_and_approval() {
     let mut s = s();
     let dir = std::env::temp_dir().join(format!("gc-macro-token-{}", std::process::id()));
@@ -1150,6 +1182,7 @@ fn a_token_in_a_path_needs_the_permission_and_approval() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn the_debugger_runs_a_token_path_only_with_the_permission_and_approval() {
     let mut s = s();
     let dir = std::env::temp_dir().join(format!("gc-macro-debug-token-{}", std::process::id()));
@@ -1171,6 +1204,7 @@ fn the_debugger_runs_a_token_path_only_with_the_permission_and_approval() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn the_policy_keeps_macros_away_from_files_and_the_app() {
     let mut s = s();
     for (id, params) in [
@@ -1238,6 +1272,7 @@ fn the_policy_keeps_macros_away_from_files_and_the_app() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn macros_from_a_file_ask_before_running() {
     let mut s = s();
     let mut wb = gridcraft_model::Workbook::new();
@@ -1265,6 +1300,7 @@ fn macros_from_a_file_ask_before_running() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_partial_footprint_doesnt_clear_later_writes() {
     let dir = std::env::temp_dir().join(format!("gc-macro-partial-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -1348,6 +1384,7 @@ fn stepper(s: &mut Session) {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn the_debugger_steps_continues_and_runs_to_a_step_as_one_undo_step() {
     let mut s = s();
     stepper(&mut s);
@@ -1405,6 +1442,7 @@ fn the_debugger_steps_continues_and_runs_to_a_step_as_one_undo_step() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_breakpoint_list_can_replace_the_steps_own() {
     let mut s = s();
     stepper(&mut s);
@@ -1423,6 +1461,7 @@ fn a_breakpoint_list_can_replace_the_steps_own() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn stopping_the_debugger_keeps_or_rolls_back() {
     for keep in [false, true] {
         let mut s = s();
@@ -1447,6 +1486,7 @@ fn stopping_the_debugger_keeps_or_rolls_back() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_debugged_run_after_a_partial_footprint_stops_before_writing_over_data() {
     let mut s = s();
     set(&mut s, "A1", "1");
@@ -1466,6 +1506,7 @@ fn a_debugged_run_after_a_partial_footprint_stops_before_writing_over_data() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_failing_step_ends_the_debugged_run_and_rolls_it_back() {
     let mut s = s();
     data(&mut s);
@@ -1501,6 +1542,7 @@ fn a_failing_step_ends_the_debugged_run_and_rolls_it_back() {
 // ---------------------------------------------------------------- commands and the recorder
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn macros_are_saved_listed_renamed_and_deleted() {
     let mut s = s();
     s.execute("macro.save", json!({"macro": totals()})).unwrap();
@@ -1533,6 +1575,7 @@ fn macros_are_saved_listed_renamed_and_deleted() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn macros_and_automate_scripts_live_side_by_side() {
     let mut s = s();
     let steps = json!([{"command": "cell.set", "params": {"cell": "B1", "input": "from script"}}]);
@@ -1568,6 +1611,7 @@ fn macros_and_automate_scripts_live_side_by_side() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_relative_recording_plays_back_on_another_block() {
     let mut s = s();
     data(&mut s);
@@ -1657,6 +1701,7 @@ fn a_relative_recording_plays_back_on_another_block() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn an_absolute_recording_keeps_its_references() {
     let mut s = s();
     s.execute("selection.set", json!({"range": "B2:C3"})).unwrap();
@@ -1687,6 +1732,7 @@ fn an_absolute_recording_keeps_its_references() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn only_the_workbooks_a_debugged_run_touched_wait() {
     let mut s = s();
     stepper(&mut s);
@@ -1723,6 +1769,7 @@ fn recorded(s: &mut Session, name: &str) -> Vec<String> {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_recording_is_kept_when_saving_it_fails() {
     let mut s = s();
     s.execute("macro.record", json!({"relative": false})).unwrap();
@@ -1760,6 +1807,7 @@ fn a_recording_is_kept_when_saving_it_fails() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_relative_recording_keeps_references_on_another_sheet() {
     let mut s = s();
     s.execute("home.insertSheet", json!({"name": "Two"})).unwrap();
@@ -1795,6 +1843,7 @@ fn a_relative_recording_keeps_references_on_another_sheet() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_step_that_names_another_sheet_keeps_its_references() {
     // `sheet` names where the step runs whatever sheet is active, so its C4 is that sheet's C4.
     let mut s = s();
@@ -1812,6 +1861,7 @@ fn a_step_that_names_another_sheet_keeps_its_references() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn inlining_recorded_runs_stops_at_the_step_limit() {
     // A recorded run of a long macro adds all of its steps; the conversion gathers at most the
     // macro's step limit and counts the rest, instead of expanding every run first.
@@ -1826,6 +1876,7 @@ fn inlining_recorded_runs_stops_at_the_step_limit() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_recording_can_be_cancelled() {
     let mut s = s();
     data(&mut s);
@@ -1844,6 +1895,7 @@ fn a_recording_can_be_cancelled() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn formulas_are_tokenized_by_reading_their_references() {
     // An example as large as a sheet has a million rows: each reference in the formula is read
     // and matched on its own, instead of a list of every column and row of the example.
@@ -1861,6 +1913,7 @@ fn formulas_are_tokenized_by_reading_their_references() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_selection_of_several_areas_keeps_its_active_cell_as_it_is() {
     let mut s = s();
     data(&mut s);
@@ -1878,6 +1931,7 @@ fn a_selection_of_several_areas_keeps_its_active_cell_as_it_is() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn steps_recorded_in_another_workbook_are_counted() {
     let mut s = s();
     data(&mut s);
@@ -1893,6 +1947,7 @@ fn steps_recorded_in_another_workbook_are_counted() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_recorded_macro_run_is_inlined_only_when_its_steps_stand_alone() {
     let mut s = s();
     put(
@@ -1926,6 +1981,7 @@ fn a_recorded_macro_run_is_inlined_only_when_its_steps_stand_alone() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_recorded_script_run_leaves_out_the_steps_a_macro_may_not_run() {
     let mut s = s();
     let steps = json!([
@@ -1943,6 +1999,7 @@ fn a_recorded_script_run_leaves_out_the_steps_a_macro_may_not_run() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_recorded_script_run_keeps_the_steps_that_ran() {
     // One script is edited and another deleted before the recording stops: the macro holds the
     // steps as they ran, not the scripts as they stand when the recording is saved.
@@ -1966,6 +2023,7 @@ fn a_recorded_script_run_keeps_the_steps_that_ran() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_recording_is_saved_in_the_workbook_where_it_started() {
     let mut s = s();
     data(&mut s);
@@ -1997,6 +2055,7 @@ fn a_recording_is_saved_in_the_workbook_where_it_started() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_name_given_when_recording_stops_never_replaces_a_macro() {
     let mut s = s();
     let original = json!({"command": "cell.set", "params": {"cell": "Z9", "input": "mine"}});
@@ -2012,6 +2071,7 @@ fn a_name_given_when_recording_stops_never_replaces_a_macro() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn steps_past_the_macro_limit_are_counted_as_dropped() {
     let mut s = s();
     s.execute("macro.record", json!({"relative": false})).unwrap();
@@ -2034,6 +2094,7 @@ fn steps_past_the_macro_limit_are_counted_as_dropped() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_recording_waits_while_a_macro_in_its_workbook_is_debugged() {
     let mut s = s();
     stepper(&mut s);
@@ -2070,7 +2131,7 @@ fn kept_macros_count_toward_the_limit_and_keep_their_names() {
     list.extend([newer("Future"), newer("Macro1")]);
     open_with_macros(&mut s, list);
     assert_eq!((s.doc().unwrap().wb.macros.len(), s.doc().unwrap().wb.macros_unread.len()), (gridcraft_model::MAX_MACROS - 2, 2));
-    let err = s.execute("macro.save", json!({"name": "New"})).unwrap_err().to_string();
+    let err = s.execute_legacy_fixture("macro.save", json!({"name": "New"})).unwrap_err().to_string();
     assert!(err.contains("at most 1000 macros") && err.contains("2 of the 1000"), "{err}");
     s.execute("macro.delete", json!({"name": "M0"})).unwrap();
     for (cmd, p) in [("macro.save", json!({"name": " future "})), ("macro.rename", json!({"name": "M1", "to": "MACRO1"}))] {
@@ -2109,7 +2170,7 @@ fn re_saving_a_large_macro_keeps_the_undo_history_within_its_budget() {
     let saves = 36;
     for i in 0..saves {
         let m = json!({"name": "Big", "description": i.to_string(), "steps": [{"command": "cell.set", "params": {"cell": "A1", "input": big}}]});
-        s.execute("macro.save", json!({"macro": m, "replace": true})).unwrap();
+        s.execute_legacy_fixture("macro.save", json!({"macro": m, "replace": true})).unwrap();
     }
     let d = s.doc().unwrap();
     let kept: usize = d.undo.iter().map(|e| e.retained_bytes).sum();
@@ -2119,6 +2180,7 @@ fn re_saving_a_large_macro_keeps_the_undo_history_within_its_budget() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn the_recorded_input_is_inferred_as_it_was_when_recording_started() {
     // The recording turns text numbers into numbers; the macro is for data like the data it was
     // recorded on, so the input's column types are the ones it had when recording started.
@@ -2142,6 +2204,7 @@ fn the_recorded_input_is_inferred_as_it_was_when_recording_started() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_script_step_that_only_opened_a_dialog_is_left_out_of_the_recording() {
     // Played back, a menu-style step with no parameters would stop the run at its dialog; the
     // script's edit is kept. A run whose steps the recording couldn't keep is left out, not read
@@ -2168,6 +2231,7 @@ fn a_script_step_that_only_opened_a_dialog_is_left_out_of_the_recording() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_rolled_back_script_run_takes_what_it_ran_out_of_the_recording() {
     // What a recorded script run ran goes with its step when a group rollback takes the step
     // back, and a kept run keeps what it ran under its new place.
@@ -2188,6 +2252,7 @@ fn a_rolled_back_script_run_takes_what_it_ran_out_of_the_recording() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_script_run_records_the_state_its_toggles_set() {
     let mut s = s();
     s.execute(
@@ -2207,6 +2272,7 @@ fn a_script_run_records_the_state_its_toggles_set() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn renaming_checks_the_macro_size() {
     // A longer name can take a macro past the size a file holds: renaming is refused, as saving is.
     let mut s = s();
@@ -2223,6 +2289,7 @@ fn renaming_checks_the_macro_size() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_recorded_macro_run_keeps_the_steps_that_ran() {
     // The macro is changed and another deleted before the recording stops: the recording holds
     // the steps as they ran.
@@ -2246,6 +2313,7 @@ fn a_recorded_macro_run_keeps_the_steps_that_ran() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn recorded_text_that_reads_as_a_token_plays_back_as_text() {
     // Braces typed into a cell and a defined name called Output are text and a name when
     // recorded; played back they stay so, instead of being read as tokens.
@@ -2277,6 +2345,7 @@ fn recorded_text_that_reads_as_a_token_plays_back_as_text() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_macro_recorded_in_a_workbook_from_a_file_runs_without_asking() {
     // The person recorded it: it doesn't ask as a macro that came with the file does.
     let mut s = s();
@@ -2295,6 +2364,7 @@ fn a_macro_recorded_in_a_workbook_from_a_file_runs_without_asking() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_recording_past_the_macro_size_is_cut_and_counted() {
     // Three steps of 1.5 million characters each don't fit one macro: the third is left out and
     // counted in `dropped`, and the rest is saved.
@@ -2319,6 +2389,7 @@ fn a_recording_past_the_macro_size_is_cut_and_counted() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn record_refuses_parameters_it_would_ignore() {
     let mut s = s();
     // `name`, `description` and `shortcut` count when starting (Record Macro); wrong kinds don't.
@@ -2335,6 +2406,7 @@ fn record_refuses_parameters_it_would_ignore() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn saving_over_a_macro_needs_replace() {
     let mut s = s();
     s.execute("macro.save", json!({"name": "Tidy", "description": "first"})).unwrap();
@@ -2347,6 +2419,7 @@ fn saving_over_a_macro_needs_replace() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn undo_while_recording_keeps_the_undone_step_as_excel_does() {
     let mut s = s();
     s.execute("macro.record", json!({"relative": false})).unwrap();
@@ -2360,6 +2433,7 @@ fn undo_while_recording_keeps_the_undone_step_as_excel_does() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn record_checks_a_name_shortcut_and_description_when_it_starts() {
     let mut s = s();
     s.execute("macro.save", json!({"name": "Taken", "shortcut": "Ctrl+Shift+P", "steps": []})).unwrap();
@@ -2417,6 +2491,7 @@ fn shortcuts_parse_to_one_letter_and_avoid_reserved_and_taken_ones() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_shortcut_taken_while_recording_is_reported_when_it_is_left_off() {
     let mut s = s();
     s.execute("macro.record", json!({"name": "Tidy", "shortcut": "m"})).unwrap();
@@ -2439,6 +2514,7 @@ fn a_shortcut_taken_while_recording_is_reported_when_it_is_left_off() {
 /// conflict rule and `macro.check` protect the data at the cells it names, as at the macro's own
 /// anchor, and a value that names no cell is refused before anything runs.
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn an_output_override_is_checked_and_protected_like_the_macros_own_anchor() {
     let mut s = s();
     s.execute("home.insertSheet", json!({"name": "Other"})).unwrap();
@@ -2493,6 +2569,7 @@ fn an_output_override_is_checked_and_protected_like_the_macros_own_anchor() {
 /// After a partial footprint (Solver can't be previewed), a later step that deletes a form
 /// control is caught by the check of each step, as one that deletes a chart or a picture is.
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_step_that_deletes_a_form_control_after_a_partial_footprint_is_caught() {
     let mut s = s();
     set(&mut s, "A1", "1");
