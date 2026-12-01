@@ -45,6 +45,7 @@ fn dialog_name(h: &Harness) -> Option<String> {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn record_from_the_ribbon_and_stop_from_the_status_bar() {
     let mut h = harness("Automate");
     h.get_by_label("Record Macro").click();
@@ -71,6 +72,7 @@ fn record_from_the_ribbon_and_stop_from_the_status_bar() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn use_relative_references_sets_how_the_next_recording_starts() {
     let mut h = harness("Automate");
     assert!(h.state().macros.relative, "relative is the default");
@@ -85,6 +87,7 @@ fn use_relative_references_sets_how_the_next_recording_starts() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn the_macros_dialog_runs_the_selected_macro() {
     let mut h = harness("Automate");
     save(
@@ -107,6 +110,7 @@ fn the_macros_dialog_runs_the_selected_macro() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn the_macros_dialog_lists_scripts_and_the_vba_project_beside_macros() {
     let mut s = Session::new();
     s.new_workbook();
@@ -159,6 +163,7 @@ fn the_macros_dialog_lists_scripts_and_the_vba_project_beside_macros() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn options_set_a_shortcut_that_runs_the_macro() {
     let mut h = harness("Home");
     save(
@@ -185,6 +190,7 @@ fn a_shortcut_gridcraft_uses_does_not_run_a_macro() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn a_macro_whose_output_lands_on_data_asks_and_can_shift_it_down() {
     let mut h = harness("Automate");
     h.state_mut().run("cell.set", json!({"cell": "B1", "input": "old"})).unwrap();
@@ -204,6 +210,7 @@ fn a_macro_whose_output_lands_on_data_asks_and_can_shift_it_down() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn the_record_macro_dialog_names_the_macro_and_checks_name_and_shortcut() {
     let mut h = harness("Automate");
     save(&mut h, json!({"name": "Taken", "shortcut": "Ctrl+Shift+P", "steps": []}));
@@ -242,6 +249,7 @@ fn the_record_macro_dialog_names_the_macro_and_checks_name_and_shortcut() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn view_macros_record_macro_toggles_recording() {
     let mut h = harness("Home");
     h.state_mut().open_dialog("recordMacro", json!({}));
@@ -257,6 +265,7 @@ fn view_macros_record_macro_toggles_recording() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn the_macros_dialog_offers_trust_for_scripts_that_came_with_a_file() {
     let mut s = Session::new();
     s.new_workbook();
@@ -294,6 +303,7 @@ fn the_macros_dialog_offers_trust_for_scripts_that_came_with_a_file() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn the_macros_and_record_macro_dialogs_fit_a_narrow_window() {
     for size in [egui::vec2(600.0, 480.0), egui::vec2(480.0, 400.0)] {
         let mut s = Session::new();
@@ -326,6 +336,7 @@ fn the_macros_and_record_macro_dialogs_fit_a_narrow_window() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn a_question_is_answered_in_the_workbook_that_asked_it() {
     let mut h = harness("Automate");
     save(&mut h, json!({"name": "Tidy", "steps": []}));
@@ -356,6 +367,7 @@ fn a_question_is_answered_in_the_workbook_that_asked_it() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn the_macros_dialog_closes_when_another_workbook_becomes_active() {
     let mut h = harness("Automate");
     save(&mut h, json!({"name": "Tidy", "steps": []}));

@@ -30,7 +30,7 @@ fn ink_translucency_follows_the_pen_not_the_zoom() {
         let mut s = Session::new();
         s.new_workbook();
         s.execute("view.zoom", json!({"percent": zoom})).unwrap();
-        s.execute("draw.stroke", json!({"points": [[40, 40], [200, 40]], "color": "#FFFF00", "width": width})).unwrap();
+        s.execute_legacy_fixture("draw.stroke", json!({"points": [[40, 40], [200, 40]], "color": "#FFFF00", "width": width})).unwrap();
         let mut h = crate::common::builder().with_size(egui::vec2(1200.0, 800.0)).build_ui_state(
             |ui, app: &mut SheetApp| {
                 app.logic(&ui.ctx().clone());

@@ -4,7 +4,6 @@ use egui::{Event, Key, Modifiers, PointerButton};
 use egui_kittest::kittest::{NodeT, Queryable};
 use gridcraft_engine::Session;
 use gridcraft_engine::core::CellRef;
-use gridcraft_engine::model::{ObjKind, ObjRef};
 use gridcraft_ui_egui::grid;
 use serde_json::json;
 

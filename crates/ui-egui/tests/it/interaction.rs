@@ -213,7 +213,7 @@ fn keyboard_navigation_does_not_replay_the_last_pointer_click() {
 #[test]
 fn space_toggles_the_active_checkbox_without_clicking_the_hovered_cell() {
     let mut session = blank();
-    session.execute("insert.checkbox", json!({"range": "A1:B1"})).unwrap();
+    session.execute_legacy_fixture("insert.checkbox", json!({"range": "A1:B1"})).unwrap();
     let mut h = harness(session);
     click_cell(&mut h, "A1");
     assert_eq!(value(&h, "A1"), Value::Bool(true));
@@ -1608,7 +1608,7 @@ fn plain_open_warning_becomes_an_info_notice() {
 }
 
 #[test]
-fn macros_dialog_lists_vba_and_scripts() {
+fn macros_dialog_is_unavailable_but_vba_is_preserved() {
     let mut s = blank();
     let mut wb = gridcraft_engine::model::Workbook::new();
     wb.vba_project = Some(vec![0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1].into());
@@ -1616,11 +1616,8 @@ fn macros_dialog_lists_vba_and_scripts() {
     let mut h = harness(s);
     h.state_mut().open_dialog("macros", json!({}));
     h.run_steps(3);
-    let d = h.state().dialog.as_ref().expect("macros dialog open");
-    assert_eq!(d.name(), "macros");
-    let items = d.result.as_ref().and_then(|r| r.as_array()).cloned().unwrap_or_default();
-    assert!(items.iter().any(|i| i.get("kind").and_then(|k| k.as_str()) == Some("vba")), "{items:?}");
-    h.state_mut().dialog = None;
+    assert!(h.state().dialog.is_none());
+    assert!(h.state().session.active().unwrap().wb.vba_project.is_some());
 }
 
 #[test]
@@ -1674,11 +1671,10 @@ fn status_bar_names_a_circular_reference_on_the_active_sheet() {
 }
 
 #[test]
-fn alt_f8_opens_the_macros_dialog() {
+fn alt_f8_does_not_open_the_retired_macros_dialog() {
     let mut h = harness(blank());
     key(&mut h, Key::F8, Modifiers::ALT);
-    assert_eq!(h.state().dialog.as_ref().map(|d| d.name().to_string()).as_deref(), Some("macros"));
-    h.state_mut().dialog = None;
+    assert!(h.state().dialog.is_none());
 }
 
 #[test]
