@@ -38,3 +38,7 @@ The inherited code is available under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE
 ArtCraft trademarks and logos are not licensed under the software license. The original restricted logo files have been removed from the current source tree. The upstream brand terms are retained as a reference, not as a grant of permission. Open-source dependency and asset names remain where needed for accurate attribution and compatibility.
 
 [Issues](https://github.com/lipinle/Axiomorph/issues)
+
+## Scientific scope (development)
+
+The scientific-scope branch removes office-oriented ribbon tools and their registered commands while retaining document-model and file-format compatibility code. Existing objects and scripts are not deliberately erased from imported workbooks. Compatibility round trips and builds still require verification; this is not a release.

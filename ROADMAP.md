@@ -22,3 +22,9 @@ Upstream technical documentation remains available in `docs/` and the original p
 ## Current status
 
 Initial branding and documentation cleanup. Runtime identity, remaining UI strings, release infrastructure, independent artwork and build verification must be completed before distribution.
+
+## Scientific scope reduction (development branch)
+
+- Remove Draw, decorative object insertion, WordArt, form-control creation, spelling, Flash Fill, workbook-theme editing, and macro authoring/execution commands from the normal scientific workflow.
+- Keep the workbook model, XLSX readers/writers, existing object rendering, charting, equations, statistics, Solver, data validation, and CLI.
+- Pending: check legacy shortcuts and context menus, migrate tests that intentionally exercise removed commands, separate desktop identity and upstream launcher/nightly runtime, then verify formatting, lint, build and file round trips. Web and platform-specific packages remain in source for compatibility but are not release priorities.

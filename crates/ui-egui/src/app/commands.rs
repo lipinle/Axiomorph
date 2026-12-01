@@ -17,6 +17,9 @@ impl SheetApp {
     }
 
     pub(super) fn run_command(&mut self, id: &str, params: Json) -> Result<Json, String> {
+        if gridcraft_engine::cmd::office_command_removed(id) {
+            return Err(format!("Command removed from Axiomorph: {id}"));
+        }
         let switches_window = id.starts_with("window.")
             || matches!(id, "view.newWindow" | "view.hideWindow" | "view.unhideWindow")
             || (id == "view.switchWindows" && ["window", "doc"].iter().any(|k| params.get(*k).is_some_and(|d| !d.is_null())));
@@ -422,6 +425,10 @@ impl SheetApp {
     }
 
     pub fn open_dialog(&mut self, name: &str, params: Json) {
+        if matches!(name, "spelling" | "thesaurus" | "macroEditor" | "macros" | "insertPicture") {
+            self.message = Some(("Axiomorph".into(), "This office feature is not available in Axiomorph.".into()));
+            return;
+        }
         if let Err(e) = self.commit_text_box_edit() {
             self.message = Some(("Text Box".into(), clean_error(&e)));
             return;

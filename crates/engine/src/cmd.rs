@@ -159,6 +159,40 @@ macro_rules! cmd {
 }
 pub(crate) use cmd;
 
+/// Commands deliberately excluded from Axiomorph's scientific workflow. Keep model and
+/// serialization support for existing documents; this policy removes command registration,
+/// not workbook contents.
+pub fn office_command_removed(id: &str) -> bool {
+    id.starts_with("draw.")
+        || id.starts_with("wordArt.")
+        || (id.starts_with("macro.") && !matches!(id, "macro.list" | "macro.get"))
+        || matches!(
+            id,
+            "insert.wordArt"
+                | "insert.picture"
+                | "insert.shape"
+                | "insert.icons"
+                | "insert.button"
+                | "insert.slider"
+                | "insert.spinButton"
+                | "insert.checkbox"
+                | "control.format"
+                | "control.assign"
+                | "edit.flashFill"
+                | "data.flashFill"
+                | "review.spelling"
+                | "review.addToDictionary"
+                | "review.changeSpelling"
+                | "review.thesaurus"
+                | "view.macros"
+                | "automate.recordActions"
+                | "pageLayout.theme"
+                | "pageLayout.themeColors"
+                | "pageLayout.themeFonts"
+                | "pageLayout.themeEffects"
+        )
+}
+
 pub fn command_specs() -> &'static [CommandSpec] {
     static SPECS: std::sync::OnceLock<Vec<CommandSpec>> = std::sync::OnceLock::new();
     SPECS.get_or_init(|| {
@@ -189,6 +223,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(analysis::specs());
         v.extend(print::specs());
         v.extend(quick_analysis::specs());
+        v.retain(|spec| !office_command_removed(spec.id));
         v
     })
 }
@@ -943,5 +978,26 @@ mod merge_sweep_tests {
         assert_eq!(sweep.left(), 0);
         let mut sweep = MergeSweep::new(20);
         assert!(sweep.at(&sheet, 0).is_some() && sweep.at(&sheet, 1).is_some());
+    }
+}
+
+#[cfg(test)]
+mod scientific_scope_tests {
+    use super::*;
+
+    #[test]
+    fn removed_commands_are_not_registered() {
+        for id in ["draw.pen", "insert.wordArt", "insert.picture", "insert.shape", "insert.icons", "insert.button", "edit.flashFill", "review.spelling", "macro.record", "macro.run", "pageLayout.theme"] {
+            assert!(office_command_removed(id), "{id}");
+            assert!(find_command(id).is_none(), "{id}");
+        }
+    }
+
+    #[test]
+    fn scientific_commands_remain_available() {
+        for id in ["insert.chart", "insert.equation", "insert.table", "data.goalSeek", "edit.undo", "view.newWindow"] {
+            assert!(!office_command_removed(id), "{id}");
+            assert!(find_command(id).is_some(), "{id}");
+        }
     }
 }
