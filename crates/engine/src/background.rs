@@ -110,7 +110,7 @@ impl BackgroundCalculation {
         let worker_source = source.clone();
         let worker_cancelled = cancelled.clone();
         let (sender, receiver) = mpsc::channel();
-        std::thread::Builder::new()
+        let _worker = std::thread::Builder::new()
             .name("axiomorph-calculation".into())
             .spawn(move || {
                 let stopped = || worker_cancelled.load(Ordering::Acquire);
@@ -140,6 +140,8 @@ impl BackgroundCalculation {
     /// without advancing its revision. Tensor queries can also mutate the store inside an Arc.
     fn current(job: &Job, session: &Session) -> bool {
         !session.in_group(job.uid)
+            && !session.is_recording()
+            && session.active().is_some_and(|doc| doc.uid == job.uid)
             && session.documents().iter().any(|doc| {
                 doc.uid == job.uid && doc.revision == job.revision && Arc::ptr_eq(&doc.wb, &job.source) && doc.wb.tensors == job.tensors
             })
@@ -255,6 +257,23 @@ mod tests {
         session.close_document(0);
         session.new_workbook();
         assert_eq!(calc.poll(&mut session), Some(CalculationOutcome::Stale));
+    }
+
+    #[test]
+    fn mutated_tensor_index_never_gets_replaced() {
+        let mut session = session();
+        let prepared = ready(&session);
+        assert!(prepared.is_some());
+        let Some(mut calc) = prepared else { return };
+        let payload = gridcraft_core::TensorBuffer::new(vec![1], vec![42.0]);
+        assert!(payload.is_ok());
+        let Ok(payload) = payload else { return };
+        let Some(doc) = session.active() else { return };
+        let key = doc.wb.tensors.insert(Arc::new(payload));
+        assert!(key.is_ok());
+        let Ok(key) = key else { return };
+        assert_eq!(calc.poll(&mut session), Some(CalculationOutcome::Stale));
+        assert!(session.active().is_some_and(|doc| doc.wb.tensors.get(&key).is_some()));
     }
 
     #[test]
