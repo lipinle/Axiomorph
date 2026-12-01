@@ -284,16 +284,13 @@ mod tests {
         let mut calc = BackgroundCalculation::default();
         assert!(calc.start(&session, "formulas.calculateNow").is_ok());
         assert!(calc.start(&session, "formulas.calculateNow").is_err());
-        let started = web_time::Instant::now();
-        let outcome = loop {
-            if let Some(outcome) = calc.poll(&mut session) {
-                break Some(outcome);
+        let outcome = (0..10_000).find_map(|_| {
+            let outcome = calc.poll(&mut session);
+            if outcome.is_none() {
+                std::thread::sleep(Duration::from_millis(1));
             }
-            if started.elapsed() > Duration::from_secs(10) {
-                break None;
-            }
-            std::thread::sleep(Duration::from_millis(1));
-        };
+            outcome
+        });
         assert_eq!(outcome, Some(CalculationOutcome::Published(0)));
         assert!(!calc.is_running());
     }

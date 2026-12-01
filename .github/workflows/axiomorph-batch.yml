@@ -3,6 +3,7 @@ name: Axiomorph - Batch Validation
 # Explicit validation pushes or manual dispatch only.
 # 20 independent shards; old validation markers and manual aliases remain supported.
 # Exact shard names can be dispatched to retry only affected checks.
+# Phase 11 test-only fixes reuse the three targeted validation shards.
 on:
   push:
     branches: [scientific-scope]
