@@ -1,7 +1,5 @@
 use super::controls::{act, anchor_keytip, control_keytip, invoke, popup_command, sep};
-use super::{
-    Icon, SheetApp, Ui, big_button, big_split_button, json, small_button, vec2,
-};
+use super::{Icon, SheetApp, Ui, big_button, big_split_button, json, small_button, vec2};
 
 /// Scientific insertion: tables, charts, sparklines, annotations and equations.
 pub(super) fn insert(app: &mut SheetApp, ui: &mut Ui) {

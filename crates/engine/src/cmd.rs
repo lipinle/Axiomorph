@@ -987,7 +987,19 @@ mod scientific_scope_tests {
 
     #[test]
     fn removed_commands_are_not_registered() {
-        for id in ["draw.pen", "insert.wordArt", "insert.picture", "insert.shape", "insert.icons", "insert.button", "edit.flashFill", "review.spelling", "macro.record", "macro.run", "pageLayout.theme"] {
+        for id in [
+            "draw.pen",
+            "insert.wordArt",
+            "insert.picture",
+            "insert.shape",
+            "insert.icons",
+            "insert.button",
+            "edit.flashFill",
+            "review.spelling",
+            "macro.record",
+            "macro.run",
+            "pageLayout.theme",
+        ] {
             assert!(office_command_removed(id), "{id}");
             assert!(find_command(id).is_none(), "{id}");
         }
