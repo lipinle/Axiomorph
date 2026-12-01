@@ -83,3 +83,12 @@ Paths and conventions:
 - Run with a control channel: `cargo run --release -p gridcraft -- --sample sales --control 7979`. Drive it with `gridcraft-cli send 7979 <method> '<json>'`; methods are in `crates/ui-egui/src/control.rs`, the protocol in `docs/control-protocol.md`. Offscreen render: `cargo run -p gridcraft-ui-egui --example snapshot -- --sample sales out.png`. Headless: `gridcraft-cli eval '=SUM(1,2,3)'`, `gridcraft-cli mcp`.
 - Headless column ([RFC-0052](https://github.com/storytold/craft-contrib/blob/main/rfcs/0052-headless-reach.md)): `cargo xtask parity` marks a catalog id `headless: yes` only when the engine registry (what `gridcraft-cli` and the MCP server load) has it. A missing id takes its `no`/`partial` value and `reach:` (`window`, `os` or `engine-gap`) from `HEADLESS` in `xtask/src/parity.rs`, or reads `unknown`. When a command lands, delete its mark; the check fails on a stale one.
 - Docs: `ROADMAP.md`, `docs/gaps.md` (ranked work), `docs/architecture.md`, `docs/target-app-parity.md`, `docs/roadmap.md`, `docs/contributors.md`.
+
+
+## Axiomorph development cadence (maintainer policy)
+
+- Accumulate independent functional changes on the development branch. Do not dispatch GitHub Actions after every edit or commit.
+- Prefer local focused checks when a build environment is available. Keep correctness, security, numerical accuracy, and data preservation non-negotiable.
+- Run the manual Axiomorph Batch Validation workflow once after a substantial batch, using the selected development branch. Collect all actionable failures before preparing a consolidated fix batch.
+- Defer nonessential formatting, cosmetic refactors, and readability-only cleanup until the final validation pass. Enable style checks and optimized build at the release gate; never call unchecked code verified.
+- Do not merge or distribute unverified builds. Avoid upstream release workflows and unnecessary platform jobs during Linux-first development.
