@@ -27,16 +27,25 @@ concurrency:
 
 jobs:
   linux:
-    if: github.repository == 'lipinle/Axiomorph' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-phase8]'))
+    if: github.repository == 'lipinle/Axiomorph' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-phase9]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: "0"
+      CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
+      CRAFT_FONTS_REQUIRED: "1"
     steps:
       - name: Check out the selected development revision
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          persist-credentials: false
+      - name: Check out pinned test fonts
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: storytold/craft-fonts
+          ref: b076417b5880bd4154bd22f00695b1d28c6bea83
+          path: craft-fonts
           persist-credentials: false
       - name: Install native Linux dependencies
         run: |
@@ -51,7 +60,9 @@ jobs:
           cargo --version
       - name: Resolve integrated dependency lock
         id: resolve
-        run: cargo metadata --format-version 1 > /dev/null
+        run: |
+          cargo metadata --format-version 1 > /dev/null
+          git diff -- Cargo.lock
       - name: Test tensor engine independently
         id: tensor_tests
         run: cargo test --locked -p axiomorph-tensor --no-fail-fast
@@ -60,13 +71,13 @@ jobs:
         run: cargo build --locked
       - name: Run default workspace regression tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: xvfb-run -a cargo test --locked --no-fail-fast
+        run: xvfb-run -a cargo test --locked --no-fail-fast --features gridcraft-engine/test-support
       - name: Check formatting
         if: ${{ !cancelled() }}
         run: cargo fmt --all -- --check
       - name: Check Clippy
         if: ${{ !cancelled() }}
-        run: cargo clippy --locked --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets --features gridcraft-engine/test-support -- -D warnings
       - name: Compile optimized Linux binaries
         if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.release_build }}
         run: cargo build --locked --release -p gridcraft -p gridcraft-cli
