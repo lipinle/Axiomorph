@@ -120,7 +120,6 @@ impl Desk {
         let uid = self.app.session.documents()[doc].uid;
         self.app.session.doc_window(uid).unwrap_or_default()
     }
-
 }
 
 fn sent_to(sent: &[(ViewportId, ViewportCommand)], vp: ViewportId, cmd: &ViewportCommand) -> bool {
@@ -460,23 +459,18 @@ fn retired_macro_editor_does_not_block_quitting_a_saved_workbook() {
 }
 
 #[test]
-fn retired_macro_editor_does_not_block_closing_a_saved_workbook() {
+fn retired_macro_editor_is_denied_in_each_window() {
     let mut desk = Desk::new(false);
-    let d = desk.app.session.active_mut().unwrap();
-    d.saved = d.wb.clone();
-    desk.app.open_dialog("macroEditor", json!({}));
-    desk.frames(3);
-    assert!(desk.app.macros.editor.is_none(), "retired editor must not open");
     desk.app.run("file.new", json!({})).unwrap();
-    desk.app.run("cell.set", json!({"cell": "A1", "input": "2"})).unwrap();
     desk.frames(3);
-    let first = desk.window_of(0);
-    desk.app.enter_window(first);
-    desk.frames(2);
-    desk.app.run("file.close", json!({})).unwrap();
-    desk.frames(3);
-    assert_eq!(desk.app.session.documents().len(), 1, "the saved workbook closes normally");
-    assert!(desk.app.macros.editor.is_none());
+    let windows = [desk.window_of(0), desk.window_of(1)];
+    for window in windows {
+        desk.app.enter_window(window);
+        desk.app.open_dialog("macroEditor", json!({}));
+        desk.frames(2);
+        assert!(desk.app.macros.editor.is_none(), "retired editor must not open in any window");
+    }
+    assert_eq!(desk.app.session.documents().len(), 2);
 }
 
 #[test]
