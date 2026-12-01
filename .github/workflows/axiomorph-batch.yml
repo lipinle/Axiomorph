@@ -8,6 +8,10 @@ on:
         description: "Also compile optimized Linux binaries"
         type: boolean
         default: false
+      benchmarks:
+        description: "Run release CPU tensor benchmarks (single-thread and default Rayon)"
+        type: boolean
+        default: false
       style_checks:
         description: "Also run rustfmt and Clippy (final cleanup gate)"
         type: boolean
@@ -59,3 +63,9 @@ jobs:
       - name: Compile optimized Linux binaries
         if: ${{ !cancelled() && inputs.release_build }}
         run: cargo build --locked --release -p gridcraft -p gridcraft-cli
+      - name: Benchmark tensor CPU and peak process memory
+        if: ${{ !cancelled() && inputs.benchmarks }}
+        run: |
+          cargo bench --locked -p axiomorph-tensor --bench cpu --no-run
+          RAYON_NUM_THREADS=1 /usr/bin/time -v cargo bench --locked -p axiomorph-tensor --bench cpu
+          /usr/bin/time -v cargo bench --locked -p axiomorph-tensor --bench cpu

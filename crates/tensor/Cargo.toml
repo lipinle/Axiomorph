@@ -8,6 +8,7 @@ publish = false
 description = "Bounded multidimensional numerical computing for Axiomorph"
 
 [dependencies]
+gridcraft-core = { workspace = true }
 ndarray = { version = "=0.17.2", features = ["rayon"] }
 faer = { version = "=0.24.4", default-features = false, features = ["std", "rayon", "linalg"] }
 rayon = "=1.12.0"
@@ -15,3 +16,7 @@ thiserror = "2"
 
 [lints.rust]
 unsafe_code = "forbid"
+
+[[bench]]
+name = "cpu"
+harness = false

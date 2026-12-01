@@ -58,3 +58,5 @@ Phase 5 introduces explicit three-workbook tensor snapshot links, cycle checks a
 Native large-tensor storage replaces new AXT1 results with workbook-owned Float64 payloads and short AXT2 handles. The source implementation targets 8,388,608 elements per object and a 256 MiB raw-data pool per workbook snapshot. Native JSON persistence and explicit cross-file transfer are included; validation and safe reclamation are pending.
 
 Phase 6 adds a native Tensor ribbon, paginated read-only multidimensional explorer, visible-page heatmap, on-demand full tensor statistics, and a cross-workbook snapshot manager. Named tensors reuse Name Manager. GUI/build verification is pending.
+
+Phase 7 shares immutable Float64 buffers across workbook and ndarray, adds zero-copy shape-only transforms, caches tensor digests and avoids redundant contiguous contraction copies. A manual release CPU benchmark suite is included; performance has not yet been measured.

@@ -80,8 +80,7 @@ fn dimensions(v:&Value)->R<Vec<usize>> {
 fn encode(t:&Tensor,c:&mut dyn Ctx)->R<Value> {
     let n=checked_shape(t.shape())?;
     charge(c,(n as u64)*2)?;
-    let data=gridcraft_core::TensorBuffer::new(t.shape().to_vec(),t.values())?;
-    Ok(Value::from(c.tensor_put(std::sync::Arc::new(data))?))
+    Ok(Value::from(c.tensor_put(t.buffer())?))
 }
 
 fn decode(s:&str)->R<Tensor> {
@@ -105,7 +104,7 @@ fn load(c:&mut dyn Ctx,v:&Value)->R<Tensor> {
         Value::Text(s) if s.starts_with(gridcraft_core::TENSOR_REFERENCE_PREFIX)=>{
             let data=c.tensor_get(s).ok_or(CellError::Ref)?;
             charge(c,data.len() as u64)?;
-            Tensor::from_values(data.shape(),data.values().to_vec()).map_err(map_error)
+            Ok(Tensor::from_buffer(data))
         }
         Value::Text(s)=>decode(s),
         Value::Array(a) if a.data.len()==1 && matches!(a.data.first(),Some(Value::Text(_)))=>load(c,single(v)?),
@@ -157,7 +156,7 @@ fn to_array(a:&[Arg],c:&mut dyn Ctx)->R<Value>{
     let t=load(c,at(a,0)?)?;
     let (r,k)=match t.shape(){[]=>return Ok(Value::number(t.get(&[]).map_err(map_error)?)),[n]=>(1,*n),[r,k]=>(*r,*k),_=>return Err(CellError::Value)};
     if r>gridcraft_core::MAX_ROWS as usize || k>gridcraft_core::MAX_COLS as usize || t.len()>SPILL_LIMIT {return Err(CellError::Num);}
-    let v=t.values().into_iter().map(Value::number).collect();
+    let v=t.view().iter().copied().map(Value::number).collect();
     Ok(Array::new(r,k,v).ok_or(CellError::Value)?.into())
 }
 
@@ -165,7 +164,7 @@ fn values(a:&[Arg],c:&mut dyn Ctx)->R<Value>{
     charge(c,65536)?;
     let t=load(c,at(a,0)?)?;
     if t.len()>gridcraft_core::MAX_COLS as usize{return Err(CellError::Num);}
-    Ok(Array::row(t.values().into_iter().map(Value::number).collect()).into())
+    Ok(Array::row(t.view().iter().copied().map(Value::number).collect()).into())
 }
 
 fn slice(a:&[Arg],c:&mut dyn Ctx)->R<Value>{

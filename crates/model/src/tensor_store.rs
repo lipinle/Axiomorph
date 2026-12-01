@@ -3,7 +3,6 @@
 use std::{collections::BTreeMap, fmt, sync::{Arc, Mutex, MutexGuard}};
 use gridcraft_core::{CellError, TensorBuffer, MAX_TENSOR_ELEMENTS, TENSOR_REFERENCE_PREFIX};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::{self, MapAccess, SeqAccess, Visitor}, ser::{SerializeMap, SerializeSeq, SerializeStruct}};
-use sha2::{Digest, Sha256};
 
 pub const MAX_STORE_ELEMENTS: usize = 4 * MAX_TENSOR_ELEMENTS;
 pub const MAX_STORE_OBJECTS: usize = 256;
@@ -23,7 +22,7 @@ impl TensorStore {
         self.lock().get(key).cloned()
     }
     pub fn insert(&self, data:Arc<TensorBuffer>)->Result<String,CellError>{
-        let key=content_key(&data);
+        let key=data.content_key().to_owned();
         let mut entries=self.lock();
         if entries.contains_key(&key){return Ok(key);}
         let total:usize=entries.values().map(|v|v.len()).sum();
@@ -35,22 +34,6 @@ impl TensorStore {
     }
 }
 
-fn content_key(data:&TensorBuffer)->String{
-    let mut h=Sha256::new();
-    h.update(b"Axiomorph tensor f64 row-major v2");
-    h.update((data.shape().len() as u64).to_le_bytes());
-    for &d in data.shape(){h.update((d as u64).to_le_bytes());}
-    // Hash chunks rather than invoking the digest once per scalar.
-    let mut buf=[0_u8;8192];
-    for chunk in data.values().chunks(1024){
-        for (x,out) in chunk.iter().zip(buf.chunks_exact_mut(8)){out.copy_from_slice(&x.to_bits().to_le_bytes());}
-        h.update(&buf[..chunk.len()*8]);
-    }
-    let mut key=String::from(TENSOR_REFERENCE_PREFIX);
-    use std::fmt::Write;
-    for b in h.finalize(){let _=write!(&mut key,"{b:02x}");}
-    key
-}
 impl Clone for TensorStore{
     fn clone(&self)->Self{Self{entries:Mutex::new(self.lock().clone())}}
 }

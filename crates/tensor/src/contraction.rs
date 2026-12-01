@@ -1,5 +1,6 @@
 use faer::Mat;
 use ndarray::IxDyn;
+use std::borrow::Cow;
 use crate::{Result, Tensor, TensorError, shape};
 
 fn dims(t: &Tensor, axes: &[usize]) -> Vec<usize> {
@@ -28,8 +29,10 @@ pub(crate) fn contract(a: &Tensor, b: &Tensor, left: &[usize], right: &[usize]) 
     let mut bo = right.to_vec();
     bo.extend(bf);
     // Flatten only after reordering axes; ndarray's logical iteration order is row-major.
-    let av: Vec<f64> = a.data.view().permuted_axes(IxDyn(&ao)).iter().copied().collect();
-    let bv: Vec<f64> = b.data.view().permuted_axes(IxDyn(&bo)).iter().copied().collect();
+    let av_view=a.view().permuted_axes(IxDyn(&ao));
+    let bv_view=b.view().permuted_axes(IxDyn(&bo));
+    let av:Cow<'_,[f64]>=match av_view.as_slice(){Some(v)=>Cow::Borrowed(v),None=>Cow::Owned(av_view.iter().copied().collect())};
+    let bv:Cow<'_,[f64]>=match bv_view.as_slice(){Some(v)=>Cow::Borrowed(v),None=>Cow::Owned(bv_view.iter().copied().collect())};
     let am = Mat::<f64>::from_fn(m, k, |i, j| av[i * k + j]);
     let bm = Mat::<f64>::from_fn(k, p, |i, j| bv[i * p + j]);
     drop(av);

@@ -12,7 +12,7 @@ pub struct SvdFactors { pub u: Tensor, pub s: Tensor, pub v: Tensor }
 fn matrix(t: &Tensor) -> Result<Mat<f64>> {
     if t.rank()!=2 { return Err(TensorError::Mismatch); }
     let (m,n)=(t.shape()[0],t.shape()[1]);
-    let values=t.values();
+    let values=t.data.values();
     Ok(Mat::from_fn(m,n,|i,j| values[i*n+j]))
 }
 
@@ -77,7 +77,7 @@ impl Tensor {
         let cols=match rhs.shape() { [r] if *r==n => 1, [r,c] if *r==n => *c, _ => return Err(TensorError::Mismatch) };
         if n.checked_mul(n).and_then(|v|v.checked_mul(cols)).is_none_or(|v|v>MAX_FACTOR_WORK) { return Err(TensorError::Budget); }
         let a=matrix(self)?;
-        let rv=rhs.values();
+        let rv=rhs.data.values();
         let b=Mat::from_fn(n,cols,|i,j|rv[i*cols+j]);
         let lu=PartialPivLu::new(a.as_ref());
         let u=lu.U();

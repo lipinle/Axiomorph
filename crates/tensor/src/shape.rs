@@ -1,8 +1,8 @@
 use crate::{Result, TensorError};
 
-pub const MAX_RANK: usize = 16;
+pub const MAX_RANK: usize = gridcraft_core::MAX_TENSOR_RANK;
 /// 64 MiB of f64 data per tensor; not a process-wide memory limit.
-pub const MAX_ELEMENTS: usize = 8 * 1024 * 1024;
+pub const MAX_ELEMENTS: usize = gridcraft_core::MAX_TENSOR_ELEMENTS;
 /// Upper bound on the estimated scalar multiply-accumulates for one contraction.
 pub const MAX_CONTRACTION_WORK: usize = 1_000_000_000;
 

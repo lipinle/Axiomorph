@@ -58,3 +58,7 @@ Implemented workbook-owned content-addressed Float64 buffers and AXT2 handles, r
 ### Phase 6 — Tensor Explorer and UI
 
 Implemented a native Tensor ribbon with Explorer, Workspace and Named Tensors. Explorer resolves AXT2 buffers without copying the full tensor, supports row/column axis selection, fixed coordinates, 12×8 pages, heatmap, exact-value tooltips and explicit full-object min/max/mean. Workspace dialog connects open documents by UID and refreshes/disconnects named snapshots with status display. Three UI-helper tests added. Pending batch build, actual rendering/interaction checks, localization/keytips, persistent dimension names and live workspace refresh.
+
+### Phase 7 — Performance groundwork and benchmarks
+
+Shared TensorBuffer between core/workbook/ndarray, cheap shape-only views, cached AXT2 digest, reduced temporary copies in contiguous faer contraction and worksheet conversion. Added three pointer/ordering/digest regression tests and release CPU benchmark harness with optional manual batch benchmark step. No measured improvement claimed. Actual threshold tuning, global pool reclamation, cancellation, workload-level memory profiling and build verification remain open.

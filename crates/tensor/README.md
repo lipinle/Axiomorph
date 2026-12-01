@@ -50,3 +50,9 @@ Limits: the bridge still copies buffers into ndarray for operations; array spill
 ## Phase 6: desktop explorer
 
 Tensor ribbon → Tensor Explorer inspects the selected native tensor cell. Choose worksheet/cell, row and column axes, one-based fixed indices, and row/column pages. Only 96 entries are rendered per page; the explorer borrows the immutable buffer. Heatmap scales to the visible page; full min/max/mean are computed only on request. Tensor Workspace connects explicitly opened workbooks, lists link status, and refreshes or disconnects snapshots. Named Tensors opens the existing Name Manager. Labels are English initially, axes use numeric labels, and the explorer is read-only. No actual GUI run or batch validation has been performed.
+
+## Phase 7: shared CPU storage and benchmarks
+
+Tensor now wraps the workbook's validated immutable TensorBuffer. ndarray borrows a row-major view, and reshape/flatten/squeeze/expand share the same allocation. Formula inputs and outputs transfer Arc handles rather than copying complete Float64 payloads. AXT2 digest bytes are unchanged and cached per immutable buffer; faer inputs avoid redundant flatten copies when axis order is contiguous. Noncontiguous transforms and numeric results still materialize, and faer still constructs its own matrices.
+
+Run `RAYON_NUM_THREADS=1 cargo bench -p axiomorph-tensor --bench cpu` and repeat with the target CPU's worker count (e.g. 4 and 8). CSV-style timing output covers adapter, reshape, broadcast, unary, reduction, hashing, matmul and batched einsum. The manual batch workflow has an optional benchmarks input; /usr/bin/time -v reports peak RSS of the cargo command and children, not isolated tensor allocation. The threshold (32,768 elements) remains provisional until measured. No benchmark, build, speedup or memory measurement has been verified. Global memory reclamation, background cancellation and more efficient general einsum planning remain pending.
