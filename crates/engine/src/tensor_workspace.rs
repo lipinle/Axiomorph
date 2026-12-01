@@ -25,6 +25,12 @@ pub(crate) struct TensorLink {
     snapshot: Value,
 }
 
+impl TensorLink {
+    pub(crate) fn snapshot_key(&self) -> Option<&str> {
+        self.snapshot.as_text()
+    }
+}
+
 pub(crate) fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!(query "workspace.tensorDocuments", "Tensor Workspace Documents", [], None, "{} -> open workbook IDs and titles", has_doc, documents),

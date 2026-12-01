@@ -3,6 +3,7 @@ name: Axiomorph - Batch Validation
 # One explicit validation push or manual dispatch; ordinary development pushes do not run the batch.
 # Selective push markers reuse prior passing checks only when their inputs are unchanged.
 # [validate-phase9-bench] selects benchmark, rustfmt and Clippy; [validate-phase9] selects all.
+# [validate-memory] selects model/engine affected checks and the GC benchmark.
 # For other scopes, dispatch with an explicit JSON list of required checks.
 on:
   push:
@@ -30,14 +31,14 @@ concurrency:
 jobs:
   validate:
     name: ${{ matrix.check }}
-    if: github.repository == 'lipinle/Axiomorph' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-phase9]') || contains(github.event.head_commit.message, '[validate-phase9-bench]'))
+    if: github.repository == 'lipinle/Axiomorph' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-phase9]') || contains(github.event.head_commit.message, '[validate-phase9-bench]') || contains(github.event.head_commit.message, '[validate-memory]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     strategy:
       fail-fast: false
       max-parallel: 6
       matrix:
-        check: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.checks || contains(github.event.head_commit.message, '[validate-phase9-bench]') && '["rustfmt","clippy","benchmark"]' || '["native-build","tensor-tests","regression","rustfmt","clippy","benchmark"]') }}
+        check: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.checks || contains(github.event.head_commit.message, '[validate-phase9-bench]') && '["rustfmt","clippy","benchmark"]' || contains(github.event.head_commit.message, '[validate-memory]') && '["native-build","regression","rustfmt","clippy","benchmark"]' || '["native-build","tensor-tests","regression","rustfmt","clippy","benchmark"]') }}
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: "0"
@@ -111,6 +112,11 @@ jobs:
           cargo bench --locked -p axiomorph-tensor --bench cpu --no-run
           RAYON_NUM_THREADS=1 /usr/bin/time -v cargo bench --locked -p axiomorph-tensor --bench cpu
           /usr/bin/time -v cargo bench --locked -p axiomorph-tensor --bench cpu
+      - name: Benchmark workbook tensor GC
+        if: matrix.check == 'benchmark'
+        run: |
+          cargo test --locked --release -p gridcraft-model tensor_gc_benchmark --no-run
+          /usr/bin/time -v cargo test --locked --release -p gridcraft-model tensor_gc_benchmark -- --ignored --nocapture
       - name: Verify the committed lockfile was not changed
         if: ${{ !cancelled() }}
         run: git diff --exit-code -- Cargo.lock

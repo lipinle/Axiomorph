@@ -16,6 +16,7 @@ pub mod python;
 pub mod sheet;
 pub mod store;
 pub mod style;
+mod tensor_gc;
 pub mod tensor_store;
 pub mod workbook;
 pub use tensor_store::TensorStore;

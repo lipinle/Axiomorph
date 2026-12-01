@@ -1,0 +1,181 @@
+//! Conservative tracing of workbook-owned tensor handles at settled edit boundaries.
+//! AXT2 handles are opaque references, not durable identifiers outside a workbook snapshot.
+//! To retain a tensor, keep a complete handle in workbook content (not reconstructed fragments).
+use crate::{TensorStore, Workbook};
+use gridcraft_core::TENSOR_REFERENCE_PREFIX;
+use serde::Serialize;
+use std::{collections::BTreeSet, io};
+
+const KEY_LEN: usize = 69;
+// Bound scan work, including unusual documents with embedded binary content. On any failure
+// keep the entire pool: never make a decision using a partially scanned workbook.
+const MAX_SCAN_BYTES: usize = 64 * 1024 * 1024;
+
+struct Scan {
+    known: BTreeSet<String>,
+    live: BTreeSet<String>,
+    key: [u8; KEY_LEN],
+    len: usize,
+    bytes: usize,
+}
+
+impl Scan {
+    fn new(store: &TensorStore) -> Self {
+        Self { known: store.keys(), live: BTreeSet::new(), key: [0; KEY_LEN], len: 0, bytes: 0 }
+    }
+
+    fn feed(&mut self, b: u8) {
+        let prefix = TENSOR_REFERENCE_PREFIX.as_bytes();
+        if self.len < prefix.len() {
+            if b == prefix[self.len] {
+                self.key[self.len] = b;
+                self.len += 1;
+            } else {
+                self.len = usize::from(b == prefix[0]);
+                self.key[0] = prefix[0];
+            }
+        } else if b.is_ascii_digit() || (b'a'..=b'f').contains(&b) {
+            self.key[self.len] = b;
+            self.len += 1;
+            if self.len == KEY_LEN {
+                if let Ok(key) = std::str::from_utf8(&self.key)
+                    && self.known.contains(key)
+                {
+                    self.live.insert(key.to_owned());
+                }
+                self.len = 0;
+            }
+        } else {
+            self.len = usize::from(b == prefix[0]);
+            self.key[0] = prefix[0];
+        }
+    }
+
+    fn scan<T: Serialize>(&mut self, content: &T) -> Option<()> {
+        self.len = 0;
+        serde_json::to_writer(self, content).ok()
+    }
+}
+
+impl io::Write for Scan {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.bytes = self.bytes.saturating_add(buf.len());
+        if self.bytes > MAX_SCAN_BYTES {
+            return Err(io::Error::other("tensor GC scan budget"));
+        }
+        for &b in buf {
+            self.feed(b);
+        }
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+pub(crate) fn referenced_keys<T: Serialize>(store: &TensorStore, content: &T) -> Option<BTreeSet<String>> {
+    let mut scan = Scan::new(store);
+    scan.scan(content)?;
+    Some(scan.live)
+}
+
+impl Workbook {
+    /// Complete serialized model plus runtime spills, Python cached values, defined names and
+    /// session pins. Opaque legacy parts cannot be traced safely and disable automatic sweeping.
+    /// The caller must run this only after all temporary calculation values have been committed.
+    /// Returns None if no sweep is needed or a complete scan cannot be made.
+    pub fn tensor_gc_roots(&self, pins: &[&str]) -> Option<BTreeSet<String>> {
+        if self.tensors.is_empty()
+            || self.preserved.is_some()
+            || self.vba_project.is_some()
+            || !self.macros_unread.is_empty()
+            || self.sheets.iter().any(|sheet| sheet.preserved.is_some())
+        {
+            return None;
+        }
+        let mut scan = Scan::new(&self.tensors);
+        // The shallow copy shares sheets/payloads. Never serialize the numerical pool itself.
+        let mut metadata = self.clone();
+        metadata.tensors = TensorStore::default();
+        scan.scan(&metadata)?;
+        // Spill values are intentionally not serialized by Sheet.
+        for sheet in &self.sheets {
+            for value in sheet.spill.values() {
+                scan.scan(value)?;
+            }
+        }
+        for &key in pins {
+            if scan.known.contains(key) {
+                scan.live.insert(key.to_owned());
+            }
+        }
+        (scan.live.len() < scan.known.len()).then_some(scan.live)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Cell, DefinedName};
+    use gridcraft_core::{CellRef, TensorBuffer, Value};
+    use std::sync::Arc;
+
+    fn add(wb: &Workbook, n: f64) -> String {
+        wb.tensors.insert(Arc::new(TensorBuffer::new(vec![2], vec![n; 2]).unwrap())).unwrap()
+    }
+
+    #[test]
+    fn traces_cached_values_names_spills_and_pins() {
+        let mut wb = Workbook::new();
+        let cell = add(&wb, 1.);
+        let name = add(&wb, 2.);
+        let spill = add(&wb, 3.);
+        let pin = add(&wb, 4.);
+        let dead = add(&wb, 5.);
+        let sh = wb.sheet_mut(0).unwrap();
+        sh.cells.set(CellRef::new(100, 100), Cell::value(Value::from(cell.clone())));
+        sh.spill.insert(CellRef::new(101, 100), Value::from(spill.clone()));
+        wb.names.push(DefinedName {
+            name: "Kept".into(),
+            scope: None,
+            formula: format!("=\"{name}\""),
+            comment: String::new(),
+            hidden: true,
+        });
+        let roots = wb.tensor_gc_roots(&[pin.as_str()]).unwrap();
+        assert_eq!(roots, BTreeSet::from([cell, name, spill, pin]));
+        assert_eq!(wb.tensors.retain_reachable(&roots).unwrap(), 1);
+        assert!(wb.tensors.get(&dead).is_none());
+    }
+
+    #[test]
+    fn imports_shared_payload_from_clipboard_content() {
+        let source = Workbook::new();
+        let dest = Workbook::new();
+        let key = add(&source, 1.);
+        dest.tensors.import_referenced(&source.tensors, &Cell::value(Value::from(key.clone()))).unwrap();
+        assert!(Arc::ptr_eq(&source.tensors.get(&key).unwrap(), &dest.tensors.get(&key).unwrap()));
+    }
+
+    #[test]
+    #[ignore = "explicit release memory benchmark"]
+    fn tensor_gc_benchmark() {
+        let mut wb = Workbook::new();
+        for i in 0..128 {
+            let key = add(&wb, f64::from(i));
+            if i < 32 {
+                wb.sheet_mut(0).unwrap().cells.set(CellRef::new(i as u32, 0), Cell::value(Value::from(key)));
+            }
+        }
+        let before = wb.tensors.logical_payload_bytes();
+        for _ in 0..100 {
+            let mut snapshot = wb.clone();
+            let roots = snapshot.tensor_gc_roots(&[]).unwrap();
+            assert_eq!(snapshot.tensors.retain_reachable(&roots).unwrap(), 96);
+            assert_eq!(snapshot.tensors.logical_payload_bytes(), before / 4);
+            std::hint::black_box(snapshot);
+        }
+        println!("100 sweeps; logical bytes before={before}, after={}", before / 4);
+    }
+}

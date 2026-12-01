@@ -37,6 +37,23 @@ impl TensorStore {
         }
         self.lock().get(key).cloned()
     }
+    pub(crate) fn keys(&self) -> BTreeSet<String> {
+        self.lock().keys().cloned().collect()
+    }
+
+    /// Copy immutable payloads referenced by serialized content, including nested values and
+    /// formula literals. A failed scan or budget check refuses the enclosing edit.
+    pub fn import_referenced<T: Serialize>(&self, source: &Self, content: &T) -> Result<(), CellError> {
+        if source.is_empty() {
+            return Ok(());
+        }
+        let keys = crate::tensor_gc::referenced_keys(source, content).ok_or(CellError::Num)?;
+        for key in keys {
+            self.insert(source.get(&key).ok_or(CellError::Ref)?)?;
+        }
+        Ok(())
+    }
+
     /// Logical payload bytes, including separate shapes that share an allocation.
     pub fn logical_payload_bytes(&self) -> usize {
         self.lock().values().map(|v| v.len() * std::mem::size_of::<f64>()).sum()

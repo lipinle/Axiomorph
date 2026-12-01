@@ -884,6 +884,24 @@ impl Session {
                 recent::note(&mut self.prefs.recent_functions, id, &params);
             }
         }
+        if result.is_ok() && self.depth == 0 && (spec.undoable || id == "formulas.calculateNow" || id == "formulas.calculateSheet")
+            && let Some((uid, old, _)) = &before
+            && !self.in_group(*uid)
+            && self.group_epoch == group_epoch
+        {
+            #[cfg(not(target_arch = "wasm32"))]
+            let pins = self.tensor_links.iter().filter(|link| link.target_doc == *uid).filter_map(|link| link.snapshot_key()).collect::<Vec<_>>();
+            #[cfg(target_arch = "wasm32")]
+            let pins: Vec<&str> = Vec::new();
+            if let Some(d) = self.docs.iter_mut().find(|d| d.uid == *uid)
+                && !Arc::ptr_eq(&d.wb, old)
+                && let Some(roots) = d.wb.tensor_gc_roots(&pins)
+            {
+                // A complete root scan ran after the calculation pass. All other snapshots
+                // (undo, redo, saved, clipboard) keep independent indexes and Arc payloads.
+                let _ = Arc::make_mut(&mut d.wb).tensors.retain_reachable(&roots);
+            }
+        }
         // Inside an undo group the group owns the step. A command that ended a group open before
         // it leaves the group its step and makes one of its own for what it changed after the end.
         // A command that opened and closed its own groups makes one step of its own, which
