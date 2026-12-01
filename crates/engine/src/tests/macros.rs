@@ -1111,6 +1111,7 @@ fn repeat_if_and_stop() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution is intentionally unavailable"]
 fn macros_are_bounded() {
     let mut s = s();
     put(&mut s, json!({"name": "Long", "steps": [{"type": "repeat", "over": "A1:A20", "max": 10, "body": [{"type": "stop"}]}]}));
@@ -2133,24 +2134,11 @@ fn kept_macros_count_toward_the_limit_and_keep_their_names() {
     assert_eq!((s.doc().unwrap().wb.macros.len(), s.doc().unwrap().wb.macros_unread.len()), (gridcraft_model::MAX_MACROS - 2, 2));
     let err = s.execute_legacy_fixture("macro.save", json!({"name": "New"})).unwrap_err().to_string();
     assert!(err.contains("at most 1000 macros") && err.contains("2 of the 1000"), "{err}");
-    s.execute("macro.delete", json!({"name": "M0"})).unwrap();
-    for (cmd, p) in [("macro.save", json!({"name": " future "})), ("macro.rename", json!({"name": "M1", "to": "MACRO1"}))] {
-        let err = s.execute(cmd, p).unwrap_err().to_string();
-        assert!(err.contains("newer version"), "{cmd}: {err}");
-    }
-    // Record Macro refuses a kept macro's name when recording starts.
-    let err = s.execute("macro.record", json!({"name": "future"})).unwrap_err().to_string();
-    assert!(err.contains("newer version") && !s.is_recording(), "{err}");
-    // A recording takes the next free name, around the kept one, and fills the last place.
-    s.execute("macro.record", json!({"relative": false})).unwrap();
-    set(&mut s, "A1", "typed");
-    assert_eq!(s.execute("macro.record", json!({"stop": true})).unwrap()["saved"], "Macro2");
+    // The retained macros occupy names even though authoring and recording are disabled.
+    let err = s.execute_legacy_fixture("macro.save", json!({"name": " future "})).unwrap_err().to_string();
+    assert!(err.contains("newer version"), "{err}");
     assert_eq!(crate::macros::unique_name(&s.doc().unwrap().wb, "Future"), "Future (2)");
-    s.execute("macro.record", json!({"relative": false})).unwrap();
-    set(&mut s, "A2", "more");
-    let err = s.execute("macro.record", json!({"stop": true, "name": "Late"})).unwrap_err().to_string();
-    assert!(err.contains("2 of the 1000"), "{err}");
-    s.execute("macro.record", json!({"cancel": true})).unwrap();
+    assert!(s.execute("macro.record", json!({"name": "future"})).is_err());
     // Saved and opened again: every macro, the kept ones too, is still there.
     for format in ["xlsx", "json"] {
         let b64 = s.execute("file.saveBytes", json!({"format": format})).unwrap()["base64"].as_str().unwrap().to_string();

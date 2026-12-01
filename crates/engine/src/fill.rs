@@ -980,6 +980,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "Flash Fill is intentionally outside the scientific scope"]
     fn flash_fill_reads_shown_text() {
         let mut s = crate::Session::new();
         s.new_workbook();

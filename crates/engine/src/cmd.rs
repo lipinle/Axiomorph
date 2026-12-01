@@ -1055,6 +1055,19 @@ mod scientific_scope_tests {
     }
 
     #[test]
+    fn retired_commands_cannot_mutate_or_run_through_the_session() {
+        let mut s = Session::new();
+        s.new_workbook();
+        let before = s.doc().unwrap().wb.clone();
+        let journal_len = s.journal.len();
+        for id in ["macro.save", "macro.run", "macro.check", "macro.record", "macro.debug", "automate.recordActions", "control.press", "insert.picture", "draw.stroke", "data.flashFill"] {
+            assert!(matches!(s.execute(id, serde_json::json!({})), Err(EngineError::UnknownCommand(_))), "{id}");
+            assert!(std::sync::Arc::ptr_eq(&before, &s.doc().unwrap().wb), "{id}");
+            assert_eq!(s.journal.len(), journal_len, "{id}");
+        }
+    }
+
+    #[test]
     fn scientific_commands_remain_available() {
         for id in ["insert.chart", "insert.equation", "insert.table", "data.goalSeek", "edit.undo", "view.newWindow"] {
             assert!(!office_command_removed(id), "{id}");
