@@ -30,6 +30,8 @@ impl SheetApp {
     pub fn new(session: Session, services: Services) -> SheetApp {
         SheetApp {
             session,
+            #[cfg(not(target_arch = "wasm32"))]
+            background_calc: Default::default(),
             ui: UiState::default(),
             chrome: Chrome::default(),
             views: HashMap::new(),
@@ -114,6 +116,27 @@ impl SheetApp {
 
     /// Per-frame logic (control channel, screenshots). Call before `ui`.
     pub fn logic(&mut self, ctx: &egui::Context) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            use gridcraft_engine::background::CalculationOutcome;
+            if let Some(outcome) = self.background_calc.poll(&mut self.session) {
+                let message = match outcome {
+                    CalculationOutcome::Published(count) => {
+                        self.after_engine();
+                        format!("Calculated {count} cells")
+                    }
+                    CalculationOutcome::Cancelled => "Calculation cancelled".into(),
+                    CalculationOutcome::Stale => "Calculation discarded because the workbook changed or closed".into(),
+                    CalculationOutcome::Refused => "Workbook exceeds the background calculation input budget".into(),
+                    CalculationOutcome::Failed => "Background calculation failed".into(),
+                };
+                self.toast = Some((message, now_ms()));
+                ctx.request_repaint();
+            }
+            if self.background_calc.is_running() {
+                ctx.request_repaint_after(std::time::Duration::from_millis(100));
+            }
+        }
         self.ensure_text_width(ctx);
         // A keytip control request lives one frame: the ribbon consumes it during `ui`, and
         // anything that never reached a control (collapsed ribbon, tab switch) is dropped. One
@@ -236,6 +259,22 @@ impl SheetApp {
             backstage::show(self, ui);
         } else {
             ribbon::show(self, ui);
+            #[cfg(not(target_arch = "wasm32"))]
+            if self.background_calc.is_running() {
+                egui::Panel::top("background_calculation").show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        if self.background_calc.is_cancelling() {
+                            ui.label("Cancelling calculation…");
+                        } else {
+                            ui.label("Calculating in background…");
+                            if ui.button("Cancel").clicked() {
+                                self.background_calc.cancel();
+                            }
+                        }
+                    });
+                });
+            }
             widgets::notice_bar(self, ui);
             // Python mode edits only in the formula bar: it shows while a Python edit is open,
             // also when the preference hides it.
