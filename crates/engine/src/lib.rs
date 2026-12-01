@@ -279,7 +279,7 @@ fn history_retained_bytes(older: &Workbook, newer: &Workbook) -> usize {
     if !older.macros.shares(&newer.macros) {
         bytes = bytes.saturating_add(older.macros.estimated_bytes());
     }
-    bytes
+    bytes.saturating_add(older.tensors.retained_payload_bytes_against(&newer.tensors))
 }
 
 fn push_history(history: &mut Vec<HistoryEntry>, label: String, wb: Arc<Workbook>, next: &Workbook, selection: Selection) {
