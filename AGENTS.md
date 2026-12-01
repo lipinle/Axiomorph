@@ -63,7 +63,7 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as in RFC 2119
 ## This repository
 <!-- craft-agents:end -->
 
-GridCraft is a Rust-native spreadsheet (egui/eframe), run natively and on the web through WASM. It is clean-room work targeting Microsoft Excel parity. Siblings with the same layout and conventions: `../designcraft` (the closest reference), `../photocraft`, `../vectorcraft`, `../pdfcraft`, `../filmcraft`, `../lightcraft`, `../effectcraft`.
+Axiomorph is an independent fork of GridCraft, a Rust-native spreadsheet (egui/eframe). Prioritize scientific mathematics, the three-file calculation workflow, numerical correctness and measured performance. Follow ROADMAP.md. Internal crate names and inherited compatibility contracts are temporarily retained.
 
 Layout:
 
@@ -76,7 +76,7 @@ Checks for the crates you changed: `cargo test -p <crate>`, `cargo clippy -p <cr
 Paths and conventions:
 
 - No crate allows `unsafe` (`unsafe_code = "forbid"` in the workspace).
-- Attribution file: `ATTRIBUTION.md` (`cargo xtask assets`). Icons, table styles, themes and sample workbooks are drawn or defined in code (`crates/ui-egui/src/icons.rs`). `docs/brand/` holds ArtCraft brand files under `docs/brand/LICENSE-brand.txt`.
+- Attribution file: `ATTRIBUTION.md` (`cargo xtask assets`). Icons, table styles, themes and sample workbooks are drawn or defined in code (`crates/ui-egui/src/icons.rs`). Restricted upstream brand images have been removed. Retain original licenses, copyright notices and third-party attribution; do not restore the ArtCraft marks or present this fork as an official upstream product.
 - Fonts: storytold/craft-fonts through the optional `CRAFT_FONTS_DIR` build input.
 - Test corpora live in a separate corpus repository, pinned and sha256-verified. Test workbooks are built in code.
 - Progress log: `ROADMAP.md`. `plan/` is an optional gitignored notebook.

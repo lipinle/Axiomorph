@@ -1,3 +1,6 @@
+Axiomorph is an independently maintained modified fork of GridCraft (https://github.com/storytold/gridcraft).
+The fork removes the upstream restricted ArtCraft logo and wordmark files from the current source tree and changes project documentation and selected application text. No ArtCraft endorsement is implied.
+
 GridCraft
 Copyright (c) 2026 ArtCraft Team and the GridCraft contributors.
 Licensed under the MIT License or the Apache License, Version 2.0, at your option

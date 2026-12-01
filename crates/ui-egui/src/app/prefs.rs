@@ -31,33 +31,18 @@ impl SheetApp {
     /// web). A found release opens the update prompt; nothing is shown when GridCraft is current.
     /// A nightly channel has no update feed of its own: the Launcher installs and replaces it.
     pub fn start_update_check(&mut self) {
-        #[cfg(not(target_arch = "wasm32"))]
-        if crate::channel::stable_services_allowed() {
-            updates_ui::start(self, false);
-        }
+        // Disabled until Axiomorph has an independent update feed.
     }
 
     /// Help ▸ Check for Updates…: look now, and say so when GridCraft is up to date or the check fails.
     pub fn check_for_updates(&mut self) {
-        // Never from the nightly channel: a check would download into, and record in, the stable
-        // app's folders, and an install would replace a Launcher-managed copy.
-        if !crate::channel::stable_services_allowed() {
-            self.message = Some((crate::channel::name().into(), "GridCraft Nightly is updated by ArtCraft Launcher.".into()));
-            return;
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        updates_ui::start(self, true);
-        #[cfg(target_arch = "wasm32")]
-        {
-            self.message = Some(("GridCraft".into(), "The web version is always the latest release.".into()));
-        }
+        self.message = Some(("Axiomorph".into(), "Automatic updates are disabled in this fork.".into()));
     }
 
     /// Starts the install helper of an update that is ready, so it installs once the process has
     /// exited (a no-op on the web, and when no update is ready). Call it in `on_exit` when the
     /// process ends there, since the app is then never dropped.
     pub fn start_pending_update(&mut self) {
-        #[cfg(not(target_arch = "wasm32"))]
-        updates_ui::start_pending_update(self);
+        // Do not start an upstream install helper.
     }
 }
