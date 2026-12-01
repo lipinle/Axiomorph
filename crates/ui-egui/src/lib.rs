@@ -246,6 +246,8 @@ pub struct Perf {
 
 pub struct SheetApp {
     pub session: Session,
+    #[cfg(not(target_arch = "wasm32"))]
+    background_calc: gridcraft_engine::background::BackgroundCalculation,
     pub ui: UiState,
     /// The window chrome to draw (see [`Chrome`]).
     pub chrome: Chrome,
