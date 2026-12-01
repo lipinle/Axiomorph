@@ -425,7 +425,7 @@ impl SheetApp {
     }
 
     pub fn open_dialog(&mut self, name: &str, params: Json) {
-        if matches!(name, "spelling" | "thesaurus" | "macroEditor" | "macros" | "insertPicture") {
+        if matches!(name, "spelling" | "thesaurus" | "macroEditor" | "macros" | "recordMacro" | "insertPicture") {
             self.message = Some(("Axiomorph".into(), "This office feature is not available in Axiomorph.".into()));
             return;
         }

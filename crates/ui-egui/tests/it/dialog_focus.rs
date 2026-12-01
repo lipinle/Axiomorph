@@ -104,7 +104,6 @@ fn command_search_shows_engine_shortcuts() {
             ("home.italic", if os == OperatingSystem::Mac { "Italic  (Cmd+I)" } else { "Italic  (Ctrl+I)" }),
             ("home.underline", if os == OperatingSystem::Mac { "Underline  (Cmd+U)" } else { "Underline  (Ctrl+U)" }),
             ("edit.fillDown", if os == OperatingSystem::Mac { "Fill Down  (Cmd+D)" } else { "Fill Down  (Ctrl+D)" }),
-            ("edit.flashFill", "Flash Fill  (Ctrl+E)"),
             ("home.alignLeft", if os == OperatingSystem::Mac { "Align Left  (Cmd+L)" } else { "Align Left    Home" }),
             ("home.alignCenter", if os == OperatingSystem::Mac { "Center  (Cmd+E)" } else { "Center    Home" }),
             ("selection.row", "Select Entire Row  (Shift+Space)"),
@@ -148,6 +147,7 @@ fn command_search_shows_paste_special_metadata() {
 fn command_palette_shortcuts_come_from_engine_metadata() {
     let session = gridcraft_engine::Session::new();
     let commands = session.commands();
+    assert!(!commands.iter().any(|c| c.id == "edit.flashFill"));
 
     for (id, mac, other) in [
         ("home.bold", Some("Cmd+B"), Some("Ctrl+B")),
@@ -167,7 +167,6 @@ fn command_palette_shortcuts_come_from_engine_metadata() {
         ("home.alignCenter", Some("Cmd+E"), None),
         ("data.group", Some("Cmd+Shift+K"), Some("Alt+Shift+Right")),
         ("data.ungroup", Some("Cmd+Shift+J"), Some("Alt+Shift+Left")),
-        ("edit.flashFill", Some("Ctrl+E"), Some("Ctrl+E")),
         ("data.filter", Some("Ctrl+Shift+L"), Some("Ctrl+Shift+L")),
         ("selection.row", Some("Shift+Space"), Some("Shift+Space")),
         ("selection.column", Some("Ctrl+Space"), Some("Ctrl+Space")),

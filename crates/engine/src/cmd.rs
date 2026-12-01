@@ -190,6 +190,9 @@ pub fn office_command_removed(id: &str) -> bool {
                 | "pageLayout.themeColors"
                 | "pageLayout.themeFonts"
                 | "pageLayout.themeEffects"
+                | "pageLayout.background"
+                | "control.press"
+                | "control.setValue"
         )
 }
 
@@ -231,6 +234,9 @@ pub fn command_specs() -> &'static [CommandSpec] {
 }
 
 pub fn find_command(id: &str) -> Option<&'static CommandSpec> {
+    if office_command_removed(id) {
+        return None;
+    }
     if let Some(spec) = command_specs().iter().find(|c| c.id == id) {
         return Some(spec);
     }
@@ -1001,6 +1007,9 @@ mod scientific_scope_tests {
             "macro.record",
             "macro.run",
             "pageLayout.theme",
+            "pageLayout.background",
+            "control.press",
+            "control.setValue",
         ] {
             assert!(office_command_removed(id), "{id}");
             assert!(find_command(id).is_none(), "{id}");
