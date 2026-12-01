@@ -367,6 +367,25 @@ mod tests {
     }
 
     #[test]
+    fn gc_keeps_a_tensor_needed_by_a_dormant_computed_handle() {
+        let mut s = Session::new();
+        book(&mut s);
+        set(&mut s, "A1", "=TENSOR.FULL(\"2,2\",7)");
+        let at = CellRef::parse("A1").unwrap();
+        let key = s.doc().unwrap().wb.sheet(0).unwrap().value(at).as_text().unwrap().to_owned();
+        let (prefix, digest) = key.split_at(5);
+        set(&mut s, "B1", "0");
+        set(&mut s, "C1", &format!("=IF(B1=1,TENSOR.SUM(\"{prefix}\"&\"{digest}\"),0)"));
+        set(&mut s, "A1", "0");
+        assert!(s.doc().unwrap().wb.tensors.get(&key).is_some());
+        set(&mut s, "B1", "1");
+        let c = CellRef::parse("C1").unwrap();
+        assert_eq!(s.doc().unwrap().wb.sheet(0).unwrap().value(c), Value::number(28.));
+        set(&mut s, "C1", "0");
+        assert!(s.doc().unwrap().wb.tensors.is_empty());
+    }
+
+    #[test]
     fn cross_file_refresh_recalculates_named_tensor() {
         let mut s = Session::new();
         let a = book(&mut s);
