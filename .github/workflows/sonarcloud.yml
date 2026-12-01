@@ -16,6 +16,8 @@ concurrency:
 
 jobs:
   sonarcloud:
+    # Upstream-only job; Axiomorph must establish independent infrastructure.
+    if: github.repository == 'storytold/gridcraft'
     # Tracked at @main so org-wide CI improvements propagate without PR churn.
     uses: storytold/craft-common-actions/.github/workflows/sonarcloud.yml@main
     with:

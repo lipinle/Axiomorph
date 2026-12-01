@@ -23,6 +23,8 @@ concurrency:
 
 jobs:
   house-rules:
+    # Upstream-only job; Axiomorph must establish independent infrastructure.
+    if: github.repository == 'storytold/gridcraft'
     uses: storytold/craft-common-actions/.github/workflows/house-rules.yml@main
     with:
       rust: true

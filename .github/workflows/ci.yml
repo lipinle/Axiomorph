@@ -18,6 +18,8 @@ concurrency:
 
 jobs:
   gate:
+    # Upstream-only job; Axiomorph must establish independent infrastructure.
+    if: github.repository == 'storytold/gridcraft'
     # Tracks @main so suite-wide CI fixes reach every app without a PR in each repository.
     uses: storytold/craft-common-actions/.github/workflows/gate.yml@main
     with:
