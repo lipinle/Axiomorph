@@ -599,7 +599,7 @@ fn shape_text_edit_undo_redo_and_noop() {
 fn shape_text_rejects_invalid_targets_and_params() {
     let mut s = s();
     let id = s.execute("insert.textBox", json!({"text": "Original"})).unwrap()["shape"].clone();
-    let rectangle = s.execute("insert.shape", json!({"kind": "rectangle", "text": "Rectangle"})).unwrap()["shape"].clone();
+    let rectangle = s.execute_legacy_fixture("insert.shape", json!({"kind": "rectangle", "text": "Rectangle"})).unwrap()["shape"].clone();
     let before = s.doc().unwrap().wb.clone();
     let undo_len = s.doc().unwrap().undo.len();
     for params in [
@@ -675,11 +675,11 @@ fn word_art_insert_respects_sheet_protection() {
     s.execute("review.protectSheet", json!({})).unwrap();
     let before = s.doc().unwrap().wb.clone();
     let undo_len = s.doc().unwrap().undo.len();
-    assert!(s.execute("insert.wordArt", json!({})).is_err());
+    assert!(s.execute_legacy_fixture("insert.wordArt", json!({})).is_err());
     assert!(std::sync::Arc::ptr_eq(&s.doc().unwrap().wb, &before));
     assert_eq!(s.doc().unwrap().undo.len(), undo_len);
     s.execute("review.unprotectSheet", json!({})).unwrap();
-    s.execute("insert.wordArt", json!({})).unwrap();
+    s.execute_legacy_fixture("insert.wordArt", json!({})).unwrap();
     assert_eq!(s.doc().unwrap().wb.active().unwrap().shapes.len(), 1);
 }
 
@@ -688,7 +688,7 @@ fn word_art_inserts_with_defaults_and_undoes() {
     use gridcraft_model::ShapeKind;
     let mut s = s();
     // Empty params: default style and text, no dialog.
-    let r = s.execute("insert.wordArt", json!({})).unwrap();
+    let r = s.execute_legacy_fixture("insert.wordArt", json!({})).unwrap();
     assert!(s.take_ui_requests().is_empty());
     let shape = s.doc().unwrap().wb.active().unwrap().shapes[0].clone();
     assert_eq!(shape.id, r["shape"].as_u64().unwrap() as u32);
@@ -696,12 +696,12 @@ fn word_art_inserts_with_defaults_and_undoes() {
     assert_eq!(shape.text, crate::cmd::wordart::DEFAULT_TEXT);
     assert!(shape.anchor.width > 8.0 && shape.format.text_color.is_some());
     // Named style plus overrides; restyle and edit the text through wordArt.set.
-    s.execute("insert.wordArt", json!({"style": "ember", "text": "Q3", "fontSize": 60, "shadow": false, "outline": "#112233", "outlineWidth": 3}))
+    s.execute_legacy_fixture("insert.wordArt", json!({"style": "ember", "text": "Q3", "fontSize": 60, "shadow": false, "outline": "#112233", "outlineWidth": 3}))
         .unwrap();
     let ember = s.doc().unwrap().wb.active().unwrap().shapes[1].clone();
     assert_eq!(ember.format.font_size, Some(60.0));
     assert_eq!((ember.format.text_shadow, ember.format.text_outline.map(|o| o.1)), (None, Some(3.0)));
-    s.execute("wordArt.set", json!({"id": ember.id, "style": 3, "text": "Q4"})).unwrap();
+    s.execute_legacy_fixture("wordArt.set", json!({"id": ember.id, "style": 3, "text": "Q4"})).unwrap();
     let styled = s.doc().unwrap().wb.active().unwrap().shapes[1].clone();
     assert_eq!((styled.text.as_str(), styled.format.italic), ("Q4", true));
     s.execute("shape.setText", json!({"id": ember.id, "text": "Q5"})).unwrap();
@@ -719,8 +719,8 @@ fn word_art_inserts_with_defaults_and_undoes() {
 #[test]
 fn word_art_rejects_hostile_params() {
     let mut s = s();
-    let id = s.execute("insert.wordArt", json!({})).unwrap()["shape"].clone();
-    let rectangle = s.execute("insert.shape", json!({"kind": "rectangle"})).unwrap()["shape"].clone();
+    let id = s.execute_legacy_fixture("insert.wordArt", json!({})).unwrap()["shape"].clone();
+    let rectangle = s.execute_legacy_fixture("insert.shape", json!({"kind": "rectangle"})).unwrap()["shape"].clone();
     let before = s.doc().unwrap().wb.clone();
     for (cmd, params) in [
         ("insert.wordArt", json!({"style": "No Such Style"})),
@@ -735,11 +735,12 @@ fn word_art_rejects_hostile_params() {
         ("wordArt.set", json!({"id": rectangle})),
         ("shape.setText", json!({"id": id, "text": ""})),
     ] {
-        assert!(matches!(s.execute(cmd, params), Err(crate::EngineError::BadParams { .. })), "{cmd}");
+        let result = if crate::cmd::office_command_removed(cmd) { s.execute_legacy_fixture(cmd, params) } else { s.execute(cmd, params) };
+        assert!(matches!(result, Err(crate::EngineError::BadParams { .. })), "{cmd}");
         assert!(std::sync::Arc::ptr_eq(&s.doc().unwrap().wb, &before));
     }
     // Absurd sizes are clamped, not trusted.
-    s.execute("insert.wordArt", json!({"fontSize": 1e12, "width": 1e300, "height": -5})).unwrap();
+    s.execute_legacy_fixture("insert.wordArt", json!({"fontSize": 1e12, "width": 1e300, "height": -5})).unwrap();
     let big = &s.doc().unwrap().wb.active().unwrap().shapes[2];
     assert!(big.anchor.width <= 4000.0 && big.anchor.height >= 8.0 && big.format.font_size == Some(400.0));
 }
@@ -748,7 +749,7 @@ fn word_art_rejects_hostile_params() {
 fn word_art_survives_xlsx_roundtrip() {
     use gridcraft_model::ShapeKind;
     let mut s = s();
-    s.execute("insert.wordArt", json!({"style": "Lagoon", "text": "Sales <2026>\nOutlook & more"})).unwrap();
+    s.execute_legacy_fixture("insert.wordArt", json!({"style": "Lagoon", "text": "Sales <2026>\nOutlook & more"})).unwrap();
     let before = s.doc().unwrap().wb.active().unwrap().shapes[0].clone();
     let saved = s.execute("file.saveBytes", json!({"format": "xlsx"})).unwrap();
     s.execute("file.open", json!({"name": "wordart.xlsx", "base64": saved["base64"]})).unwrap();
@@ -767,7 +768,7 @@ fn word_art_survives_xlsx_roundtrip() {
 #[test]
 fn word_art_outline_prints() {
     let mut s = s();
-    s.execute("insert.wordArt", json!({"style": "Mint Outline", "text": "VISIBLE", "at": "A1"})).unwrap();
+    s.execute_legacy_fixture("insert.wordArt", json!({"style": "Mint Outline", "text": "VISIBLE", "at": "A1"})).unwrap();
     let pdf = s.execute("file.exportPdf", json!({"range": "A1:G10"})).unwrap();
     let data = crate::io::base64_decode(pdf["base64"].as_str().unwrap()).unwrap();
     let text = String::from_utf8_lossy(&data);
@@ -1703,28 +1704,20 @@ fn filter_on_a_selected_header_row_covers_the_data_below() {
 }
 
 #[test]
-fn protection_passwords_stay_out_of_the_journal_and_recorded_scripts() {
+fn protection_passwords_stay_out_of_the_journal() {
     const PW: &str = "synthetic-pw-7319";
     let mut s = s();
-    s.execute("automate.recordActions", json!({})).unwrap();
+    assert!(matches!(s.execute("automate.recordActions", json!({})), Err(crate::EngineError::UnknownCommand(_))));
     s.execute("review.protectSheet", json!({"password": PW, "formatCells": true})).unwrap();
     // The password still protects the sheet; the refused attempt isn't journaled.
     assert!(s.execute("review.unprotectSheet", json!({})).is_err());
     s.execute("review.unprotectSheet", json!({"password": PW})).unwrap();
-    s.execute("automate.recordActions", json!({"stop": true, "name": "Lock"})).unwrap();
 
     let journal = serde_json::to_string(&s.journal).unwrap();
     assert!(!journal.contains(PW), "{journal}");
     let params = |s: &Session, id: &str| s.journal.iter().find(|(c, _)| c == id).map(|(_, p)| p.clone());
     assert_eq!(params(&s, "review.protectSheet"), Some(json!({"formatCells": true})));
     assert_eq!(params(&s, "review.unprotectSheet"), Some(json!({})));
-
-    // The recorded script is stored in the workbook, so it is saved with the file.
-    let bytes = crate::io::save_bytes(&s.doc().unwrap().wb, "book.xlsx").unwrap();
-    let (reopened, _) = crate::io::open_bytes("book.xlsx", &bytes).unwrap();
-    let script = reopened.names.iter().find(|n| n.name == "_sc_scripts").map(|n| n.formula.clone()).unwrap();
-    assert!(script.contains("review.protectSheet"), "{script}");
-    assert!(!script.contains(PW), "{script}");
 
     // The journal still replays: protection without a password, then unprotection.
     let mut r = self::s();
@@ -1736,7 +1729,6 @@ fn protection_passwords_stay_out_of_the_journal_and_recorded_scripts() {
         }
     }
     assert!(r.doc().unwrap().wb.active().unwrap().protection.is_none());
-    s.execute("automate.runScript", json!({"name": "Lock"})).unwrap();
 }
 
 /// A session holding a workbook opened from file bytes whose `Fill` script sets B1 (#2178).
@@ -3858,7 +3850,7 @@ fn checkboxes_keep_values_toggle_and_delete_in_two_passes() {
     let mut s = s();
     s.execute("cell.set", json!({"cell": "B1", "input": "hi"})).unwrap();
     s.execute("cell.set", json!({"cell": "C1", "input": "TRUE"})).unwrap();
-    s.execute("insert.checkbox", json!({"range": "A1:B2"})).unwrap();
+    s.execute_legacy_fixture("insert.checkbox", json!({"range": "A1:B2"})).unwrap();
     assert_eq!(v(&s, "A1"), Value::Bool(false), "an empty cell starts unchecked");
     assert_eq!(v(&s, "B1"), Value::from("hi"), "other values stay");
     s.execute("cell.toggleCheckbox", json!({"cell": "A1"})).unwrap();
@@ -3890,7 +3882,7 @@ fn checkboxes_keep_values_toggle_and_delete_in_two_passes() {
 fn delete_on_filtered_checkboxes_skips_the_hidden_rows() {
     let mut s = s();
     s.execute("range.setValues", json!({"range": "A1", "values": [["Status"], ["on"], ["off"], ["on"]]})).unwrap();
-    s.execute("insert.checkbox", json!({"range": "B2:B4"})).unwrap();
+    s.execute_legacy_fixture("insert.checkbox", json!({"range": "B2:B4"})).unwrap();
     s.execute("cell.toggleCheckbox", json!({"cell": "B3"})).unwrap();
     s.execute("selection.set", json!({"cell": "A1"})).unwrap();
     s.execute("data.filter", json!({})).unwrap();
@@ -3905,7 +3897,7 @@ fn delete_on_filtered_checkboxes_skips_the_hidden_rows() {
 #[test]
 fn checkboxes_survive_xlsx_as_cell_controls() {
     let mut s = s();
-    s.execute("insert.checkbox", json!({"range": "A1:A2"})).unwrap();
+    s.execute_legacy_fixture("insert.checkbox", json!({"range": "A1:A2"})).unwrap();
     s.execute("cell.toggleCheckbox", json!({"cell": "A1"})).unwrap();
     s.execute("cell.set", json!({"cell": "B1", "input": "0.5"})).unwrap();
     reopen(&mut s);
@@ -4314,16 +4306,16 @@ fn ink_strokes_and_ink_to_shape() {
     let mut s = s();
     // A rough closed box.
     let pts: Vec<[f64; 2]> = vec![[100.0, 100.0], [200.0, 102.0], [201.0, 180.0], [99.0, 181.0], [101.0, 104.0]];
-    s.execute("draw.stroke", json!({"points": pts})).unwrap();
+    s.execute_legacy_fixture("draw.stroke", json!({"points": pts})).unwrap();
     let sh = s.doc().unwrap().wb.active().unwrap().clone();
     assert_eq!(sh.shapes.len(), 1);
     assert_eq!(sh.shapes[0].kind, gridcraft_model::ShapeKind::Ink);
-    let r = s.execute("draw.inkToShape", json!({})).unwrap();
+    let r = s.execute_legacy_fixture("draw.inkToShape", json!({})).unwrap();
     assert_eq!(r["kind"], "Rectangle");
     // An open stroke becomes a line.
-    s.execute("draw.stroke", json!({"points": [[0.0, 0.0], [50.0, 10.0], [120.0, 30.0]]})).unwrap();
-    assert_eq!(s.execute("draw.inkToShape", json!({})).unwrap()["kind"], "Line");
-    assert!(s.execute("draw.stroke", json!({"points": [[1.0, 1.0]]})).is_err());
+    s.execute_legacy_fixture("draw.stroke", json!({"points": [[0.0, 0.0], [50.0, 10.0], [120.0, 30.0]]})).unwrap();
+    assert_eq!(s.execute_legacy_fixture("draw.inkToShape", json!({})).unwrap()["kind"], "Line");
+    assert!(s.execute_legacy_fixture("draw.stroke", json!({"points": [[1.0, 1.0]]})).is_err());
 }
 
 #[test]
@@ -4582,7 +4574,7 @@ fn image_cell(s: &Session, id: u32) -> Option<CellRef> {
 #[test]
 fn undo_steps_share_picture_and_macro_bytes() {
     let mut s = s();
-    s.execute("insert.picture", json!({"base64": crate::io::base64_encode(&tiny_png()), "at": "C3"})).unwrap();
+    s.execute_legacy_fixture("insert.picture", json!({"base64": crate::io::base64_encode(&tiny_png()), "at": "C3"})).unwrap();
     std::sync::Arc::make_mut(&mut s.doc_mut().unwrap().wb).vba_project = Some(b"vba".to_vec().into());
     for i in 1..=3 {
         s.execute("cell.set", json!({"cell": format!("A{i}"), "input": i.to_string()})).unwrap();
@@ -4703,11 +4695,11 @@ fn sort_leaves_objects_outside_the_block_alone() {
 fn inserted_pictures_move_but_do_not_size() {
     let mut s = s();
     let b64 = crate::io::base64_encode(&tiny_png());
-    let id = s.execute("insert.picture", json!({"base64": b64, "at": "C3"})).unwrap()["image"].as_u64().unwrap() as u32;
+    let id = s.execute_legacy_fixture("insert.picture", json!({"base64": b64, "at": "C3"})).unwrap()["image"].as_u64().unwrap() as u32;
     let mode = |s: &Session| s.doc().unwrap().wb.active().unwrap().images.iter().find(|i| i.id == id).unwrap().anchor.mode;
     assert_eq!(mode(&s), gridcraft_model::AnchorMode::MoveOnly);
     let b64 = crate::io::base64_encode(&tiny_png());
-    let id2 = s.execute("insert.picture", json!({"base64": b64, "mode": "absolute"})).unwrap()["image"].as_u64().unwrap() as u32;
+    let id2 = s.execute_legacy_fixture("insert.picture", json!({"base64": b64, "mode": "absolute"})).unwrap()["image"].as_u64().unwrap() as u32;
     let m2 = s.doc().unwrap().wb.active().unwrap().images.iter().find(|i| i.id == id2).unwrap().anchor.mode;
     assert_eq!(m2, gridcraft_model::AnchorMode::Absolute);
 }
@@ -4735,7 +4727,7 @@ fn original_cell_picture() -> Vec<u8> {
 }
 
 fn insert_cell_picture(s: &mut Session, at: &str, alt: &str) {
-    s.execute("insert.picture", json!({"placement": "cell", "at": at, "base64": crate::io::base64_encode(&original_cell_picture()), "alt": alt}))
+    s.execute_legacy_fixture("insert.picture", json!({"placement": "cell", "at": at, "base64": crate::io::base64_encode(&original_cell_picture()), "alt": alt}))
         .unwrap();
 }
 
@@ -4749,7 +4741,7 @@ fn cell_picture_insert_validates_content_preserves_style_and_replaces_with_undo(
     s.execute("cell.set", json!({"cell": "B2", "input": "old"})).unwrap();
     s.execute("home.bold", json!({"range": "B2"})).unwrap();
     for bytes in [b"not an image".as_slice(), b"GIF89a", &original_cell_picture()[..24]] {
-        assert!(s.execute("insert.picture", json!({"placement": "cell", "at": "B2", "base64": crate::io::base64_encode(bytes)})).is_err());
+        assert!(s.execute_legacy_fixture("insert.picture", json!({"placement": "cell", "at": "B2", "base64": crate::io::base64_encode(bytes)})).is_err());
         assert_eq!(v(&s, "B2"), Value::from("old"));
     }
     insert_cell_picture(&mut s, "B2", "Original picture");
@@ -4773,7 +4765,7 @@ fn cell_picture_insert_validates_content_preserves_style_and_replaces_with_undo(
     image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(2, 1, image::Rgb([60, 80, 100])))
         .write_to(&mut std::io::Cursor::new(&mut jpeg), image::ImageFormat::Jpeg)
         .unwrap();
-    s.execute("insert.picture", json!({"placement": "cell", "at": "D2", "base64": crate::io::base64_encode(&jpeg), "mime": "wrong/client-mime"}))
+    s.execute_legacy_fixture("insert.picture", json!({"placement": "cell", "at": "D2", "base64": crate::io::base64_encode(&jpeg), "mime": "wrong/client-mime"}))
         .unwrap();
     assert_eq!(cell_picture(&s, "D2").unwrap().mime, "image/jpeg");
 }
@@ -6431,7 +6423,7 @@ fn a_multi_level_pivot_chart_draws_one_label_per_point_after_saves() {
 #[test]
 fn object_move_refuses_to_rotate_ink() {
     let mut s = s();
-    let id = s.execute("draw.stroke", json!({"points": [[0, 0], [30, 20], [60, 5]]})).unwrap()["shape"].clone();
+    let id = s.execute_legacy_fixture("draw.stroke", json!({"points": [[0, 0], [30, 20], [60, 5]]})).unwrap()["shape"].clone();
     assert!(s.execute("object.move", json!({"kind": "shape", "id": id, "rotation": 45})).is_err());
     assert_eq!(s.doc().unwrap().wb.active().unwrap().shapes[0].rotation, 0.0);
 }
@@ -6439,7 +6431,7 @@ fn object_move_refuses_to_rotate_ink() {
 #[test]
 fn object_move_rotates_shapes_only() {
     let mut s = s();
-    let id = s.execute("insert.shape", json!({"kind": "rectangle"})).unwrap()["shape"].clone();
+    let id = s.execute_legacy_fixture("insert.shape", json!({"kind": "rectangle"})).unwrap()["shape"].clone();
     s.execute("object.move", json!({"kind": "shape", "id": id, "rotation": -30})).unwrap();
     assert_eq!(s.doc().unwrap().wb.active().unwrap().shapes[0].rotation, 330.0);
     s.execute("edit.undo", json!({})).unwrap();
@@ -6453,7 +6445,7 @@ fn object_move_rotates_shapes_only() {
 #[test]
 fn object_move_rotation_respects_sheet_protection() {
     let mut s = s();
-    let id = s.execute("insert.shape", json!({"kind": "rectangle", "at": "A1"})).unwrap()["shape"].clone();
+    let id = s.execute_legacy_fixture("insert.shape", json!({"kind": "rectangle", "at": "A1"})).unwrap()["shape"].clone();
     let id_num = id.as_u64().unwrap() as u32;
     let shape_state = |session: &Session| {
         let doc = session.doc().unwrap();
@@ -6988,7 +6980,7 @@ fn saving_csv_keeps_leading_empty_columns_and_rows() {
 #[test]
 fn rotate_rejects_flip_param_instead_of_swapping_size() {
     let mut s = s();
-    let id = s.execute("insert.shape", json!({"kind": "rectangle"})).unwrap()["shape"].clone();
+    let id = s.execute_legacy_fixture("insert.shape", json!({"kind": "rectangle"})).unwrap()["shape"].clone();
     let size = |s: &Session| {
         let a = &s.doc().unwrap().wb.active().unwrap().shapes[0].anchor;
         (a.width, a.height)
@@ -7052,6 +7044,7 @@ fn journal_is_capped_by_serialized_size() {
 }
 
 #[test]
+#[ignore = "Legacy action recording is intentionally not available in Axiomorph"]
 fn recording_keeps_its_steps_when_the_journal_is_trimmed() {
     let mut s = s();
     for _ in 0..9_990 {
@@ -7677,11 +7670,11 @@ fn protected_sheet_refuses_layout_commands_its_permissions_do_not_allow() {
         ("data.showLevels", json!({"rows": 1})),
         ("data.clearFilter", json!({})),
         ("data.reapply", json!({})),
-        ("insert.picture", json!({"base64": "iVBORw0KGgo="})),
     ] {
         let err = s.execute(id, params).expect_err(id).to_string();
         assert!(err.contains("protected"), "{id}: {err}");
     }
+    assert!(matches!(s.execute("insert.picture", json!({})), Err(crate::EngineError::UnknownCommand(_))));
     // With the permissions ticked the same layout commands run.
     s.execute("review.unprotectSheet", json!({})).unwrap();
     s.execute("review.protectSheet", json!({"formatRows": true, "formatColumns": true, "autofilter": true})).unwrap();

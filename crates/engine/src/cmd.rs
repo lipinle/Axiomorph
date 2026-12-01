@@ -246,6 +246,8 @@ pub(crate) fn legacy_fixture_spec(id: &str) -> Option<&'static CommandSpec> {
             | "insert.button"
             | "insert.spinButton"
             | "draw.stroke"
+            | "draw.inkToShape"
+            | "wordArt.set"
             | "macro.save"
             | "pageLayout.themeColors"
     ) {

@@ -26,11 +26,11 @@ fn every_kind(s: &mut Session) -> [ObjRef; 6] {
     s.execute("insert.table", json!({"range": "A1:B5", "name": "Sales"})).unwrap();
     let chart = id_of(&s.execute("insert.chart", json!({"range": "B1:B5", "type": "column", "at": "D2"})).unwrap(), "chart");
     let image = super::add_image(s, "D18", AnchorMode::MoveAndSize);
-    let shape = id_of(&s.execute("insert.shape", json!({"kind": "ellipse", "at": "H18"})).unwrap(), "shape");
+    let shape = id_of(&s.execute_legacy_fixture("insert.shape", json!({"kind": "ellipse", "at": "H18"})).unwrap(), "shape");
     s.execute("selection.set", json!({"cell": "A2"})).unwrap();
     let slicer = id_of(&s.execute("insert.slicer", json!({"column": "Region", "at": "L2"})).unwrap(), "slicer");
     let equation = id_of(&s.execute("insert.equation", json!({"latex": "x^2", "cell": "L18"})).unwrap(), "equation");
-    let control = id_of(&s.execute("insert.slider", json!({"at": "P18", "link": "$B$7"})).unwrap(), "control");
+    let control = id_of(&s.execute_legacy_fixture("insert.slider", json!({"at": "P18", "link": "$B$7"})).unwrap(), "control");
     [
         ObjRef::new(ObjKind::Chart, chart),
         ObjRef::new(ObjKind::Image, image),
@@ -351,11 +351,11 @@ fn bubble_sizes_follow_edits_like_the_other_series_references() {
 #[test]
 fn object_ids_stay_unique_when_a_file_used_the_largest_id() {
     let mut s = s();
-    let first = id_of(&s.execute("insert.shape", json!({"kind": "rectangle", "at": "B2"})).unwrap(), "shape");
+    let first = id_of(&s.execute_legacy_fixture("insert.shape", json!({"kind": "rectangle", "at": "B2"})).unwrap(), "shape");
     // The file's shape carries the largest id (set on the model, as a loaded file would).
     std::sync::Arc::make_mut(&mut s.doc_mut().unwrap().wb).sheet_mut(0).unwrap().shapes.iter_mut().find(|o| o.id == first).unwrap().id = u32::MAX;
-    let second = id_of(&s.execute("insert.shape", json!({"kind": "ellipse", "at": "D2"})).unwrap(), "shape");
-    let third = id_of(&s.execute("insert.shape", json!({"kind": "triangle", "at": "F2"})).unwrap(), "shape");
+    let second = id_of(&s.execute_legacy_fixture("insert.shape", json!({"kind": "ellipse", "at": "D2"})).unwrap(), "shape");
+    let third = id_of(&s.execute_legacy_fixture("insert.shape", json!({"kind": "triangle", "at": "F2"})).unwrap(), "shape");
     assert!(second != u32::MAX && third != u32::MAX && second != third, "new shapes take free ids, not the largest again: {second}, {third}");
     s.execute("sheet.move", json!({"sheet": 0, "to": 1, "copy": true})).unwrap();
     let wb = &s.doc().unwrap().wb;
@@ -371,9 +371,9 @@ fn object_ids_stay_unique_when_a_file_used_the_largest_id() {
 #[test]
 fn a_copied_sheets_form_controls_take_free_ids_too() {
     let mut s = s();
-    let slider = id_of(&s.execute("insert.slider", json!({"at": "B2", "link": "$A$1"})).unwrap(), "control");
-    s.execute("insert.button", json!({"at": "B6"})).unwrap();
-    s.execute("insert.shape", json!({"kind": "rectangle", "at": "D2"})).unwrap();
+    let slider = id_of(&s.execute_legacy_fixture("insert.slider", json!({"at": "B2", "link": "$A$1"})).unwrap(), "control");
+    s.execute_legacy_fixture("insert.button", json!({"at": "B6"})).unwrap();
+    s.execute_legacy_fixture("insert.shape", json!({"kind": "rectangle", "at": "D2"})).unwrap();
     // The file's slider carries the largest id (set on the model, as a loaded file would).
     std::sync::Arc::make_mut(&mut s.doc_mut().unwrap().wb).sheet_mut(0).unwrap().controls.iter_mut().find(|o| o.id == slider).unwrap().id = u32::MAX;
     s.execute("sheet.move", json!({"sheet": 0, "to": 1, "copy": true})).unwrap();
