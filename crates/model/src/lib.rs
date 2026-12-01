@@ -16,8 +16,8 @@ pub mod python;
 pub mod sheet;
 pub mod store;
 pub mod style;
-pub mod workbook;
 pub mod tensor_store;
+pub mod workbook;
 pub use tensor_store::TensorStore;
 
 pub use cell::{Cell, CellPicture, Formula};
