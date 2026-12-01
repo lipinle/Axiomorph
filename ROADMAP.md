@@ -62,3 +62,7 @@ Implemented a native Tensor ribbon with Explorer, Workspace and Named Tensors. E
 ### Phase 7 — Performance groundwork and benchmarks
 
 Shared TensorBuffer between core/workbook/ndarray, cheap shape-only views, cached AXT2 digest, reduced temporary copies in contiguous faer contraction and worksheet conversion. Added three pointer/ordering/digest regression tests and release CPU benchmark harness with optional manual batch benchmark step. No measured improvement claimed. Actual threshold tuning, global pool reclamation, cancellation, workload-level memory profiling and build verification remain open.
+
+### Phase 8 — Consolidated validation
+
+Prepared the Linux validation batch for the scientific-scope branch: dependency resolution, standalone tensor regression tests, native workspace build, workspace regression tests, and release-mode CPU/memory benchmarks. Formatting and Clippy remain optional; the explicit validation marker requests one run without opening a pull request. Results and lockfile review remain pending. No successful build or benchmark is claimed.

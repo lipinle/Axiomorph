@@ -1,7 +1,12 @@
 name: Axiomorph - Batch Validation
 
-# Intentionally manual: accumulate work on a development branch before validating.
+# Manual dispatch, or an explicit validation marker on a workflow-only development push.
+# Ordinary development pushes do not schedule this batch.
 on:
+  push:
+    branches: [scientific-scope]
+    paths:
+      - .github/workflows/axiomorph-batch.yml
   workflow_dispatch:
     inputs:
       release_build:
@@ -26,6 +31,7 @@ concurrency:
 
 jobs:
   linux:
+    if: github.repository == 'lipinle/Axiomorph' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-phase8]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
@@ -48,11 +54,16 @@ jobs:
           rustc --version
           cargo --version
       - name: Resolve integrated dependency lock
+        id: resolve
         run: cargo metadata --format-version 1 > /dev/null
+      - name: Test tensor engine independently
+        id: tensor_tests
+        run: cargo test --locked -p axiomorph-tensor --no-fail-fast
       - name: Compile native default workspace
+        id: build
         run: cargo build --locked
       - name: Run default workspace regression tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: xvfb-run -a cargo test --locked --no-fail-fast
       - name: Check formatting
         if: ${{ !cancelled() && inputs.style_checks }}
@@ -61,10 +72,10 @@ jobs:
         if: ${{ !cancelled() && inputs.style_checks }}
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Compile optimized Linux binaries
-        if: ${{ !cancelled() && inputs.release_build }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.release_build }}
         run: cargo build --locked --release -p gridcraft -p gridcraft-cli
       - name: Benchmark tensor CPU and peak process memory
-        if: ${{ !cancelled() && inputs.benchmarks }}
+        if: ${{ !cancelled() && steps.tensor_tests.outcome == 'success' && (github.event_name == 'push' || inputs.benchmarks) }}
         run: |
           cargo bench --locked -p axiomorph-tensor --bench cpu --no-run
           RAYON_NUM_THREADS=1 /usr/bin/time -v cargo bench --locked -p axiomorph-tensor --bench cpu
