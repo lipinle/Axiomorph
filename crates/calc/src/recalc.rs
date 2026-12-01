@@ -329,7 +329,34 @@ impl Calc {
 
     /// Recalculates every formula (F9 / Ctrl+Alt+F9, and after loading).
     pub fn recalc_all(&mut self, wb: &mut Workbook) {
+        self.recalc_all_until(wb, &|| false);
+    }
+
+    /// Recalculate a private copy without altering the source workbook or its calculation state.
+    /// Cancellation is cooperative: a single expensive formula may finish before it is observed.
+    /// A cancelled pass never returns its partially calculated workbook or graph.
+    pub fn recalc_snapshot(&self, source: &Workbook, cancelled: &impl Fn() -> bool) -> Option<(Self, Workbook)> {
+        if cancelled() {
+            return None;
+        }
+        let mut wb = source.clone();
+        // A full pass rebuilds the graph, so do not duplicate the existing dependency index.
+        let mut calc = Self { rng: self.rng, fixed_now: self.fixed_now, ..Self::default() };
+        if calc.recalc_all_until(&mut wb, cancelled) && !cancelled() {
+            Some((calc, wb))
+        } else {
+            None
+        }
+    }
+
+    fn recalc_all_until(&mut self, wb: &mut Workbook, cancelled: &impl Fn() -> bool) -> bool {
+        if cancelled() {
+            return false;
+        }
         self.rebuild(wb);
+        if cancelled() {
+            return false;
+        }
         // The layout the sheets hold now decides who keeps cells two arrays both want.
         // (A Python cell that holds a spill counts too, as it does in the incremental pass.)
         let mut areas: HashMap<Key, RangeRef> = HashMap::default();
@@ -356,8 +383,9 @@ impl Calc {
         }
         let all: Vec<Key> = self.graph.nodes.keys().copied().collect();
         self.standing = Standing { held: true, keys: held, areas };
-        self.run(wb, all, true);
+        let complete = self.run_until(wb, all, true, cancelled);
         self.standing = Standing::default();
+        complete
     }
 
     /// Updates the graph for cells whose content changed and recalculates what depends on them.
@@ -553,7 +581,11 @@ impl Calc {
     }
 
     /// Evaluates the dirty set and writes results (and spills) back.
-    fn run(&mut self, wb: &mut Workbook, mut dirty: Vec<Key>, full: bool) {
+    fn run(&mut self, wb: &mut Workbook, dirty: Vec<Key>, full: bool) {
+        self.run_until(wb, dirty, full, &|| false);
+    }
+
+    fn run_until(&mut self, wb: &mut Workbook, mut dirty: Vec<Key>, full: bool, cancelled: &impl Fn() -> bool) -> bool {
         let mut dynamic_again = !self.graph.dynamic.is_empty();
         self.last_recalc_cells = 0;
         let mut seen: HashSet<Key> = HashSet::default();
@@ -561,6 +593,9 @@ impl Calc {
             self.standing = Standing::default();
         }
         for _round in 0..8 {
+            if cancelled() {
+                return false;
+            }
             if dirty.is_empty() {
                 break;
             }
@@ -599,6 +634,9 @@ impl Calc {
                 host.standing = Some(&self.standing);
                 host.iterate = wb.calc.iterative;
                 for k in &dirty {
+                    if cancelled() {
+                        return false;
+                    }
                     host.calculate(*k);
                 }
                 if host.iterate && !host.members.is_empty() {
@@ -609,6 +647,9 @@ impl Calc {
                 }
                 (host.results, host.spills, host.cycles)
             };
+            if cancelled() {
+                return false;
+            }
             self.rng = rng;
             if std::env::var_os("GRIDCRAFT_PROFILE").is_some() {
                 eprintln!("  eval {} formulas {:.1} ms", results.len(), prof_now() - tp);
@@ -648,6 +689,7 @@ impl Calc {
         } else {
             self.circular.retain(|k| self.graph.nodes.contains_key(k));
         }
+        !cancelled()
     }
 
     fn write_back(
@@ -1211,6 +1253,30 @@ pub(crate) mod tests {
             }
         }
         wb
+    }
+
+    #[test]
+    fn snapshot_recalc_is_transactional() {
+        let source = sum_rows(50);
+        let calc = Calc::new();
+        let at = CellRef::new(0, 10);
+        let before = source.sheet(0).map(|s| s.value(at));
+        assert!(calc.recalc_snapshot(&source, &|| true).is_none());
+        let checks = std::cell::Cell::new(0);
+        let cancelled = || {
+            checks.set(checks.get() + 1);
+            checks.get() >= 12
+        };
+        assert!(calc.recalc_snapshot(&source, &cancelled).is_none());
+        assert_eq!(source.sheet(0).map(|s| s.value(at)), before);
+        assert_eq!(calc.last_recalc_cells, 0);
+        let result = calc.recalc_snapshot(&source, &|| false);
+        assert!(result.is_some());
+        if let Some((next, wb)) = result {
+            assert_eq!(wb.sheet(0).map(|s| s.value(at)), Some(Value::Number(39.0)));
+            assert_eq!(next.last_recalc_cells, 50);
+        }
+        assert_eq!(source.sheet(0).map(|s| s.value(at)), before);
     }
 
     /// Opening (full recalc), changing every value of a column, and re-entering every formula.
