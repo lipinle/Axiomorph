@@ -145,7 +145,9 @@ impl SheetApp {
         // frames still see worker completion. `ui` and the desktop app no longer poll it.
         self.poll_printing(ctx);
         #[cfg(not(target_arch = "wasm32"))]
-        updates_ui::tick(self, ctx);
+        if crate::UPDATES_ENABLED {
+            updates_ui::tick(self, ctx);
+        }
         // Files read asynchronously (web file picker, dropped files).
         self.poll_async_opens();
         self.autosave(ctx);
@@ -270,7 +272,9 @@ impl SheetApp {
         // The update flow and the framework dialogs run once per frame, in the root window.
         if ctx.viewport_id() == egui::ViewportId::ROOT {
             #[cfg(not(target_arch = "wasm32"))]
-            updates_ui::show(self, &ctx);
+            if crate::UPDATES_ENABLED {
+                updates_ui::show(self, &ctx);
+            }
             self.run_framework_dialogs(ui);
         }
         self.flush_viewport_commands(&ctx);
