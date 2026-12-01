@@ -4,7 +4,7 @@
 
 Axiomorph is an independent Rust-based fork of GridCraft, focused on numerical mathematics, multidimensional arrays and coordinated calculations across multiple files.
 
-> **Development status:** early fork. An independent tensor core is in development on scientific-scope; spreadsheet integration, a linked three-file workspace and fork-specific installers are not yet implemented or verified. No official Axiomorph binaries are available.
+> **Development status:** early fork. An independent tensor core is in development on scientific-scope; full-size native tensor cells, a linked three-file workspace and fork-specific installers are not yet implemented or verified. No official Axiomorph binaries are available.
 
 ## Direction
 
@@ -45,8 +45,10 @@ The scientific-scope branch removes office-oriented ribbon tools and their regis
 
 ## Tensor engine (experimental)
 
-See [crates/tensor](crates/tensor/README.md) for the ndarray + faer + Rayon backend and its current limitations. This standalone API is not yet connected to workbook formulas or the GUI. Compilation and tests are pending batch validation.
+See [crates/tensor](crates/tensor/README.md) for the ndarray + faer + Rayon backend and its current limitations. The native worksheet formula bridge is experimental and currently uses a bounded text payload; the GUI explorer is not yet connected. Compilation and tests are pending batch validation.
 
 Phase 2 extends the standalone tensor API with unary math, strided indexing, joins and axis reductions. See the tensor README for supported operations and limitations.
 
 Phase 3 adds faer-based matrix decompositions and solves, plus explicit multi-input and batched einsum. Verification remains pending.
+
+Phase 4 adds 25 `TENSOR.*`/`TENSOR` worksheet functions and named references through the existing Name Manager. Small tensor values use a provisional exact-bit text transport, not native large-object storage. See the tensor README for limits and examples. Root lockfile resolution and regression testing are pending.

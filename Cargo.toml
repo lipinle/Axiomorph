@@ -1,8 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "apps/*", "xtask"]
-exclude = ["crates/tensor"] # independent until tensor dependency lock is reviewed
-default-members = ["crates/core", "crates/calc", "crates/chart", "crates/engine", "crates/formula", "crates/functions", "crates/math", "crates/mcp", "crates/model", "crates/numfmt", "crates/pdf", "crates/sandbox", "crates/ui-egui", "crates/xlsx", "apps/gridcraft", "apps/gridcraft-cli", "xtask"]
+default-members = ["crates/*", "apps/gridcraft", "apps/gridcraft-cli", "xtask"]
 
 [workspace.package]
 version = "0.20.0"
@@ -13,6 +12,7 @@ repository = "https://github.com/lipinle/Axiomorph"
 
 [workspace.dependencies]
 # internal
+axiomorph-tensor = { path = "crates/tensor" }
 gridcraft-core = { path = "crates/core" }
 gridcraft-numfmt = { path = "crates/numfmt" }
 gridcraft-sandbox = { path = "crates/sandbox" }

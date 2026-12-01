@@ -77,6 +77,8 @@ pub(crate) mod special;
 pub(crate) mod stat;
 pub(crate) mod text;
 pub(crate) mod util;
+#[cfg(not(target_arch = "wasm32"))]
+mod tensor;
 
 pub use ets::Timeline;
 pub use stat::{aggregate_values, aggregate_values_k};
@@ -121,6 +123,8 @@ pub trait Ctx {
     fn exhausted(&self) -> bool {
         false
     }
+    /// Charge bounded expensive tensor calls against the host's evaluation budget.
+    fn spend_tensor_work(&mut self, _units: u64) -> bool { !self.exhausted() }
     /// For GROUPBY/PIVOTBY: whether their function argument is a LAMBDA (its value is then not used).
     fn has_lambda(&self) -> bool {
         false
@@ -227,6 +231,8 @@ fn registry() -> &'static (Vec<FnSpec>, HashMap<&'static str, usize>) {
         ] {
             v.extend(list);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        v.extend(tensor::specs());
         for s in &mut v {
             s.value_args = lift::value_args(s.name);
         }

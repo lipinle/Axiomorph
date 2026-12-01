@@ -11,3 +11,7 @@ workspace = true
 [dependencies]
 gridcraft-core = { workspace = true }
 regex = { workspace = true }
+
+# Native CPU tensor backend; web is intentionally not a target for this feature.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+axiomorph-tensor = { workspace = true }

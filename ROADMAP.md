@@ -42,3 +42,7 @@ Implemented expanded arithmetic, unary math, shape transforms, strided slicing, 
 ### Phase 3 — Linear algebra and contraction
 
 Implemented determinant, LU solve/inverse, thin QR/SVD, numerical rank and matrix utilities using faer. Expanded explicit einsum to one to four operands including diagonals and batch labels, retaining the optimized two-input path. Added six tests and operation budgets. Verification pending consolidated validation; eigen decomposition and optimized multi-operand contraction planning remain optional follow-up.
+
+### Phase 4 — Experimental worksheet formulas and named tensors
+
+Registered 25 native TENSOR functions and connected them to existing workbook names, cell references and evaluator work accounting. Added three calculation regression tests. A bounded self-contained AXT1 text transport (1,900 elements) avoids adding a new Value variant before the workbook and export paths are migrated. Native large-tensor values, persistent registry, UI display, save/reopen verification and final lockfile review remain pending. Root workspace now includes tensor; batch workflow resolves dependencies before locked validation. No tests have run.

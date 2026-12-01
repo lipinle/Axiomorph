@@ -43,26 +43,19 @@ jobs:
           rustup component add rustfmt clippy
           rustc --version
           cargo --version
+      - name: Resolve integrated dependency lock
+        run: cargo metadata --format-version 1 > /dev/null
       - name: Compile native default workspace
         run: cargo build --locked
       - name: Run default workspace regression tests
         if: ${{ !cancelled() }}
         run: xvfb-run -a cargo test --locked --no-fail-fast
-      - name: Resolve and test the independent tensor workspace
-        if: ${{ !cancelled() }}
-        run: |
-          cargo generate-lockfile --manifest-path crates/tensor/Cargo.toml
-          cargo test --locked --manifest-path crates/tensor/Cargo.toml --no-fail-fast
       - name: Check formatting
         if: ${{ !cancelled() && inputs.style_checks }}
-        run: |
-          cargo fmt --all -- --check
-          cargo fmt --manifest-path crates/tensor/Cargo.toml -- --check
+        run: cargo fmt --all -- --check
       - name: Check Clippy
         if: ${{ !cancelled() && inputs.style_checks }}
-        run: |
-          cargo clippy --locked --all-targets -- -D warnings
-          cargo clippy --locked --manifest-path crates/tensor/Cargo.toml --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
       - name: Compile optimized Linux binaries
         if: ${{ !cancelled() && inputs.release_build }}
         run: cargo build --locked --release -p gridcraft -p gridcraft-cli

@@ -7,9 +7,6 @@ license = "MIT OR Apache-2.0"
 publish = false
 description = "Bounded multidimensional numerical computing for Axiomorph"
 
-# Temporary independent workspace until the combined dependency lock is reviewed.
-[workspace]
-
 [dependencies]
 ndarray = { version = "=0.17.2", features = ["rayon"] }
 faer = { version = "=0.24.4", default-features = false, features = ["std", "rayon", "linalg"] }
