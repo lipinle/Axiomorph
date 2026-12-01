@@ -233,6 +233,42 @@ pub fn command_specs() -> &'static [CommandSpec] {
     })
 }
 
+/// Compatibility fixtures use the same model constructors without adding them to the live catalog.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn legacy_fixture_spec(id: &str) -> Option<&'static CommandSpec> {
+    if !matches!(
+        id,
+        "insert.picture"
+            | "insert.shape"
+            | "insert.checkbox"
+            | "insert.wordArt"
+            | "insert.slider"
+            | "insert.button"
+            | "insert.spinButton"
+            | "draw.stroke"
+            | "macro.save"
+            | "pageLayout.themeColors"
+    ) {
+        return None;
+    }
+    static FIXTURES: std::sync::OnceLock<Vec<CommandSpec>> = std::sync::OnceLock::new();
+    FIXTURES
+        .get_or_init(|| {
+            let mut v = insert::specs();
+            v.extend(controls::specs());
+            v.extend(draw::specs());
+            v.extend(wordart::specs());
+            v.extend(macros::specs());
+            v.extend(format::specs());
+            v.extend(sheet::specs());
+            v.extend(extra::specs());
+            v.extend(view::specs());
+            v
+        })
+        .iter()
+        .find(|spec| spec.id == id)
+}
+
 pub fn find_command(id: &str) -> Option<&'static CommandSpec> {
     if office_command_removed(id) {
         return None;

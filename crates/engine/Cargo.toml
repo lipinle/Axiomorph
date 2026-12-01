@@ -8,6 +8,10 @@ description = "GridCraft engine: sessions, commands, history, clipboard, fill, s
 [lints]
 workspace = true
 
+[features]
+# Explicit opt-in for test harnesses constructing legacy imported-document fixtures.
+test-support = []
+
 [dependencies]
 gridcraft-core = { workspace = true }
 gridcraft-numfmt = { workspace = true }

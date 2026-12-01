@@ -723,6 +723,20 @@ impl Session {
     /// Panics inside commands are caught and reported; the workbook is restored.
     pub fn execute(&mut self, id: &str, params: Json) -> Result<Json> {
         let spec = find_command(id).ok_or_else(|| EngineError::UnknownCommand(id.to_string()))?;
+        self.execute_spec(spec, params)
+    }
+
+    /// Build an imported-document fixture without registering retired commands in the product.
+    /// Only available in unit tests or the explicit test-support build; never runs macros or buttons.
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn execute_legacy_fixture(&mut self, id: &str, params: Json) -> Result<Json> {
+        let spec = cmd::legacy_fixture_spec(id).ok_or_else(|| EngineError::UnknownCommand(id.to_string()))?;
+        self.execute_spec(spec, params)
+    }
+
+    fn execute_spec(&mut self, spec: &CommandSpec, params: Json) -> Result<Json> {
+        let id = spec.id;
         if let Err(why) = (spec.enabled)(self) {
             return Err(EngineError::Disabled(id.to_string(), why));
         }
