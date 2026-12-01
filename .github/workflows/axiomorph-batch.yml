@@ -8,10 +8,6 @@ on:
         description: "Also compile optimized Linux binaries"
         type: boolean
         default: false
-      style_checks:
-        description: "Also run rustfmt and Clippy (final cleanup gate)"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -49,10 +45,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: xvfb-run -a cargo test --locked --no-fail-fast
       - name: Check formatting
-        if: ${{ !cancelled() && inputs.style_checks }}
+        if: ${{ !cancelled() }}
         run: cargo fmt --all -- --check
       - name: Check Clippy
-        if: ${{ !cancelled() && inputs.style_checks }}
+        if: ${{ !cancelled() }}
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Compile optimized Linux binaries
         if: ${{ !cancelled() && inputs.release_build }}

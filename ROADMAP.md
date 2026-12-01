@@ -22,3 +22,5 @@ Upstream technical documentation remains available in `docs/` and the original p
 ## Current status
 
 Initial branding and documentation cleanup. Runtime identity, remaining UI strings, release infrastructure, independent artwork and build verification must be completed before distribution.
+
+**Maintainer validation rule:** Every Batch Validation includes Build, regression tests, Rustfmt (`cargo fmt --all -- --check`) and strict Clippy (`cargo clippy --locked --all-targets -- -D warnings`). Run them together, not on each development commit. Fix findings in consolidated batches. On scientific-scope, the explicit validation marker also requests CPU benchmarks and supersedes an older run on that branch if one is still active.
