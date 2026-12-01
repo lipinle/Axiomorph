@@ -38,3 +38,7 @@ Initial branding and documentation cleanup. Runtime identity, remaining UI strin
 ### Phase 2 — Tensor operations
 
 Implemented expanded arithmetic, unary math, shape transforms, strided slicing, joins, reductions and shape preflight. Added seven regression tests. Source implementation complete for the initial nonempty dense f64 API; compilation and numerical verification remain pending manual batch validation.
+
+### Phase 3 — Linear algebra and contraction
+
+Implemented determinant, LU solve/inverse, thin QR/SVD, numerical rank and matrix utilities using faer. Expanded explicit einsum to one to four operands including diagonals and batch labels, retaining the optimized two-input path. Added six tests and operation budgets. Verification pending consolidated validation; eigen decomposition and optimized multi-operand contraction planning remain optional follow-up.

@@ -3,6 +3,8 @@
 #![forbid(unsafe_code)]
 
 mod contraction;
+mod einsum;
+mod linalg;
 mod shape;
 mod operations;
 mod tensor;
@@ -10,7 +12,8 @@ mod tensor;
 pub use shape::{MAX_ELEMENTS, MAX_RANK, MAX_CONTRACTION_WORK};
 pub use tensor::{BinaryOp, Tensor};
 pub use operations::UnaryOp;
-pub use contraction::einsum;
+pub use einsum::{einsum, einsum_many};
+pub use linalg::{SvdFactors, QrFactors};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum TensorError {
@@ -24,6 +27,10 @@ pub enum TensorError {
     Budget,
     #[error("non-finite input or result")]
     NonFinite,
+    #[error("singular or numerically rank-deficient matrix")]
+    Singular,
+    #[error("numerical decomposition failed to converge")]
+    Convergence,
     #[error("invalid or unsupported einsum expression: {0}")]
     Einsum(String),
 }

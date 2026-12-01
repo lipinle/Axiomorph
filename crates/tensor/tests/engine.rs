@@ -67,7 +67,7 @@ fn dot_outer_and_unsupported_einsum() {
     let b = t(&[2], &[3., 4.]);
     assert_eq!(einsum("i,i->", &a, &b).unwrap().get(&[]).unwrap(), 11.);
     assert_eq!(einsum("i,j->ji", &a, &b).unwrap().values(), vec![3., 6., 4., 8.]);
-    assert!(einsum("i,i->i", &a, &b).is_err());
+    assert_eq!(einsum("i,i->i", &a, &b).unwrap().values(), vec![3., 8.]);
     assert!(einsum("i,j", &a, &b).is_err());
 }
 

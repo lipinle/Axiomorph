@@ -46,7 +46,7 @@ pub(crate) fn contract(a: &Tensor, b: &Tensor, left: &[usize], right: &[usize]) 
 /// must be contracted, and the output contains every free label exactly once.
 /// Examples: "ij,jk->ik", "ijk,kl->ijl", "i,i->", "i,j->ji".
 /// No ellipsis, diagonal extraction, implicit outputs or retained batch labels yet.
-pub fn einsum(expression: &str, a: &Tensor, b: &Tensor) -> Result<Tensor> {
+pub(crate) fn simple_einsum(expression: &str, a: &Tensor, b: &Tensor) -> Result<Tensor> {
     let invalid = || TensorError::Einsum(expression.chars().take(128).collect());
     if expression.len() > 128 { return Err(TensorError::Einsum("expression too long".into())); }
     let expr: String = expression.chars().filter(|c| !c.is_ascii_whitespace()).collect();

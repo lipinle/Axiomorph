@@ -1,0 +1,122 @@
+//! Dense real matrix operations backed by faer. Limits apply before decomposition.
+use faer::{Mat, MatRef};
+use faer::linalg::solvers::{PartialPivLu, Qr, Solve, Svd};
+use crate::{Result, Tensor, TensorError, shape};
+
+const MAX_FACTOR_WORK: usize = 100_000_000;
+
+pub struct QrFactors { pub q: Tensor, pub r: Tensor }
+/// Thin SVD: A = U diag(s) V^T.
+pub struct SvdFactors { pub u: Tensor, pub s: Tensor, pub v: Tensor }
+
+fn matrix(t: &Tensor) -> Result<Mat<f64>> {
+    if t.rank()!=2 { return Err(TensorError::Mismatch); }
+    let (m,n)=(t.shape()[0],t.shape()[1]);
+    let values=t.values();
+    Ok(Mat::from_fn(m,n,|i,j| values[i*n+j]))
+}
+
+fn tensor(m: MatRef<'_,f64>) -> Result<Tensor> {
+    let dims=[m.nrows(),m.ncols()];
+    let mut values=Vec::with_capacity(shape::size(&dims)?);
+    for i in 0..dims[0] { for j in 0..dims[1] { values.push(m[(i,j)]); } }
+    Tensor::from_values(&dims,values)
+}
+
+fn factor_budget(t: &Tensor) -> Result<()> {
+    if t.rank()!=2 { return Err(TensorError::Mismatch); }
+    let (m,n)=(t.shape()[0],t.shape()[1]);
+    if m.checked_mul(n).and_then(|v|v.checked_mul(m.min(n))).is_none_or(|v|v>MAX_FACTOR_WORK) {
+        return Err(TensorError::Budget);
+    }
+    Ok(())
+}
+
+fn square(t: &Tensor) -> Result<usize> {
+    factor_budget(t)?;
+    if t.shape()[0]!=t.shape()[1] { return Err(TensorError::Mismatch); }
+    Ok(t.shape()[0])
+}
+
+impl Tensor {
+    pub fn identity(n: usize) -> Result<Self> {
+        let size=shape::size(&[n,n])?;
+        let mut values=vec![0.;size];
+        for i in 0..n { values[i*n+i]=1.; }
+        Self::from_values(&[n,n],values)
+    }
+
+    pub fn diagonal(&self) -> Result<Self> {
+        if self.rank()!=2 { return Err(TensorError::Mismatch); }
+        let n=self.shape()[0].min(self.shape()[1]);
+        let values=(0..n).map(|i|self.get(&[i,i])).collect::<Result<Vec<_>>>()?;
+        Self::from_values(&[n],values)
+    }
+
+    pub fn trace(&self) -> Result<f64> {
+        if self.rank()!=2 || self.shape()[0]!=self.shape()[1] { return Err(TensorError::Mismatch); }
+        self.diagonal()?.sum()
+    }
+
+    /// Scaled norm accumulation prevents premature overflow of squared terms.
+    pub fn frobenius_norm(&self) -> Result<f64> {
+        let n=self.view().iter().fold(0_f64,|a,&b|a.hypot(b));
+        if n.is_finite() { Ok(n) } else { Err(TensorError::NonFinite) }
+    }
+
+    pub fn determinant(&self) -> Result<f64> {
+        square(self)?;
+        let d=matrix(self)?.as_ref().determinant();
+        if d.is_finite() { Ok(d) } else { Err(TensorError::NonFinite) }
+    }
+
+    /// Solve AX=B, with vector or matrix B. Reject tiny LU pivots relative to input scale.
+    /// This is a conservative pivot heuristic, not a rigorous condition-number test.
+    pub fn solve(&self, rhs: &Tensor) -> Result<Self> {
+        let n=square(self)?;
+        let cols=match rhs.shape() { [r] if *r==n => 1, [r,c] if *r==n => *c, _ => return Err(TensorError::Mismatch) };
+        if n.checked_mul(n).and_then(|v|v.checked_mul(cols)).is_none_or(|v|v>MAX_FACTOR_WORK) { return Err(TensorError::Budget); }
+        let a=matrix(self)?;
+        let rv=rhs.values();
+        let b=Mat::from_fn(n,cols,|i,j|rv[i*cols+j]);
+        let lu=PartialPivLu::new(a.as_ref());
+        let u=lu.U();
+        let scale=self.view().iter().fold(0_f64,|s,&x|s.max(x.abs()));
+        if scale==0. || (0..n).any(|i| !u[(i,i)].is_finite() || u[(i,i)].abs()/scale <= f64::EPSILON*n as f64) {
+            return Err(TensorError::Singular);
+        }
+        let x=lu.solve(b.as_ref());
+        tensor(x.as_ref())?.reshape(rhs.shape())
+    }
+
+    pub fn inverse(&self) -> Result<Self> {
+        let n=square(self)?;
+        self.solve(&Self::identity(n)?)
+    }
+
+    pub fn qr(&self) -> Result<QrFactors> {
+        factor_budget(self)?;
+        let a=matrix(self)?;
+        let qr=Qr::new(a.as_ref());
+        Ok(QrFactors { q:tensor(qr.compute_thin_Q().as_ref())?,r:tensor(qr.thin_R())? })
+    }
+
+    pub fn svd(&self) -> Result<SvdFactors> {
+        factor_budget(self)?;
+        let a=matrix(self)?;
+        let svd=Svd::new_thin(a.as_ref()).map_err(|_|TensorError::Convergence)?;
+        let s=svd.S().column_vector();
+        let n=self.shape()[0].min(self.shape()[1]);
+        let values=(0..n).map(|i|s[i]).collect();
+        Ok(SvdFactors { u:tensor(svd.U())?, s:Self::from_values(&[n],values)?, v:tensor(svd.V())? })
+    }
+
+    /// Numerical matrix rank using an explicit relative singular-value tolerance.
+    pub fn matrix_rank(&self, rtol: f64) -> Result<usize> {
+        if !rtol.is_finite() || !(0. ..=1.).contains(&rtol) { return Err(TensorError::NonFinite); }
+        let s=self.svd()?.s;
+        let max=s.max();
+        if max==0. { return Ok(0); }
+        Ok(s.view().iter().filter(|&&x|x/max>rtol).count())
+    }
+}

@@ -1,0 +1,67 @@
+use axiomorph_tensor::{Tensor, TensorError, einsum_many};
+
+fn t(d:&[usize],v:&[f64])->Tensor { Tensor::from_values(d,v.to_vec()).unwrap() }
+fn close(a:&Tensor,b:&Tensor) {
+    assert_eq!(a.shape(),b.shape());
+    for (x,y) in a.values().into_iter().zip(b.values()) { assert!((x-y).abs()<=1e-9*(1.+y.abs()),"{x} != {y}"); }
+}
+
+#[test]
+fn solve_inverse_determinant() {
+    let a=t(&[2,2],&[4.,7.,2.,6.]);
+    let b=t(&[2],&[11.,8.]);
+    close(&a.solve(&b).unwrap(),&t(&[2],&[1.,1.]));
+    close(&a.matmul(&a.inverse().unwrap()).unwrap(),&Tensor::identity(2).unwrap());
+    assert!((a.determinant().unwrap()-10.).abs()<1e-9);
+    assert_eq!(a.trace().unwrap(),10.);
+    assert!(matches!(t(&[2,2],&[1.,2.,2.,4.]).inverse(),Err(TensorError::Singular)));
+    assert!(a.solve(&t(&[3],&[1.,2.,3.])).is_err());
+}
+
+#[test]
+fn qr_reconstruction() {
+    let a=t(&[3,2],&[1.,2.,3.,4.,5.,7.]);
+    let qr=a.qr().unwrap();
+    close(&qr.q.matmul(&qr.r).unwrap(),&a);
+    close(&qr.q.transpose().unwrap().matmul(&qr.q).unwrap(),&Tensor::identity(2).unwrap());
+}
+
+#[test]
+fn svd_reconstruction_and_rank() {
+    let a=t(&[2,3],&[1.,2.,3.,2.,4.,6.]);
+    let svd=a.svd().unwrap();
+    let diag=t(&[2,2],&[svd.s.get(&[0]).unwrap(),0.,0.,svd.s.get(&[1]).unwrap()]);
+    close(&svd.u.matmul(&diag).unwrap().matmul(&svd.v.transpose().unwrap()).unwrap(),&a);
+    assert_eq!(a.matrix_rank(1e-10).unwrap(),1);
+    assert_eq!(Tensor::zeros(&[2,3]).unwrap().matrix_rank(1e-10).unwrap(),0);
+}
+
+#[test]
+fn general_einsum_diagonal_reduction_and_many() {
+    let a=t(&[2,2],&[1.,2.,3.,4.]);
+    let b=t(&[2],&[2.,3.]);
+    assert_eq!(einsum_many("ii->i",&[&a]).unwrap().values(),vec![1.,4.]);
+    assert_eq!(einsum_many("ii->",&[&a]).unwrap().values(),vec![5.]);
+    assert_eq!(einsum_many("ij->i",&[&a]).unwrap().values(),vec![3.,7.]);
+    assert_eq!(einsum_many("ij,j,j->i",&[&a,&b,&b]).unwrap().values(),vec![22.,48.]);
+    assert_eq!(einsum_many("ij,ij->ij",&[&a,&a]).unwrap().values(),vec![1.,4.,9.,16.]);
+    assert!(einsum_many("ij->ii",&[&a]).is_err());
+    assert!(einsum_many("...i->i",&[&b]).is_err());
+}
+
+#[test]
+fn batched_matmul_and_bounds() {
+    let a=t(&[2,2,2],&[1.,2.,3.,4.,5.,6.,7.,8.]);
+    let b=t(&[2,2,2],&[1.,0.,0.,1.,2.,0.,0.,2.]);
+    assert_eq!(einsum_many("bij,bjk->bik",&[&a,&b]).unwrap().values(),vec![1.,2.,3.,4.,10.,12.,14.,16.]);
+    let huge=Tensor::ones(&[512,512]).unwrap();
+    assert!(matches!(huge.qr(),Err(TensorError::Budget)));
+    assert!(matches!(einsum_many("ij,jk,kl->il",&[&huge,&huge,&huge]),Err(TensorError::Budget)));
+}
+
+#[test]
+fn stable_norm_and_shape_checks() {
+    assert_eq!(t(&[2],&[3.,4.]).frobenius_norm().unwrap(),5.);
+    assert!(t(&[2],&[1.,2.]).qr().is_err());
+    assert!(Tensor::zeros(&[2,3]).unwrap().determinant().is_err());
+}
