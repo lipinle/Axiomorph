@@ -670,6 +670,8 @@ impl<'a> Legacy<'a> {
             "FILTER" | "SORT" | "SORTBY" | "UNIQUE" | "SEQUENCE" | "RANDARRAY" | "VSTACK" | "HSTACK" | "TOROW" | "TOCOL" | "WRAPROWS"
             | "WRAPCOLS" | "TAKE" | "DROP" | "CHOOSEROWS" | "CHOOSECOLS" | "EXPAND" | "GROUPBY" | "PIVOTBY" | "TRANSPOSE" | "MMULT" | "MINVERSE"
             | "MUNIT" | "FREQUENCY" | "LINEST" | "LOGEST" | "TREND" | "GROWTH" | "MODE.MULT" | "TEXTSPLIT" | "FILTERXML" => Kind::Array,
+            // Tensor projections return worksheet arrays; legacy cells must intersect their result.
+            "TENSOR.ARRAY" | "TENSOR.VALUES" => Kind::Array,
             // Every match (mode 1) or the capture groups (mode 2); the first match by default.
             "REGEXEXTRACT" => match out.get(2) {
                 None | Some(Expr::Missing) => Kind::Scalar,
