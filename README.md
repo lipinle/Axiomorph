@@ -54,3 +54,5 @@ Phase 3 adds faer-based matrix decompositions and solves, plus explicit multi-in
 Phase 4 adds 25 `TENSOR.*`/`TENSOR` worksheet functions and named references through the existing Name Manager. Small tensor values use a provisional exact-bit text transport, not native large-object storage. See the tensor README for limits and examples. Root lockfile resolution and regression testing are pending.
 
 Phase 5 introduces explicit three-workbook tensor snapshot links, cycle checks and staleness inspection. Links are manual-refresh and session-only; persisted values are snapshots, not live external formulas. No automatic file access. See the tensor README for command details and current limits.
+
+Native large-tensor storage replaces new AXT1 results with workbook-owned Float64 payloads and short AXT2 handles. The source implementation targets 8,388,608 elements per object and a 256 MiB raw-data pool per workbook snapshot. Native JSON persistence and explicit cross-file transfer are included; validation and safe reclamation are pending.

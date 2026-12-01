@@ -62,7 +62,7 @@ fn source(s: &Session, link: &TensorLink) -> Result<Value> {
     if d.wb.calc.mode!=CalcMode::Automatic {return Err(error("Source calculation mode must be Automatic"));}
     let i=d.wb.sheet_index(&link.source_sheet).ok_or_else(||error("Source sheet no longer exists"))?;
     let v=d.wb.sheet(i).ok_or_else(||error("Source sheet no longer exists"))?.value(link.source_cell);
-    if !v.as_text().is_some_and(gridcraft_functions::valid_tensor_payload) {
+    if !v.as_text().is_some_and(|key| d.wb.tensors.get(key).is_some() || gridcraft_functions::valid_tensor_payload(key)) {
         return Err(error("Source cell must contain a valid Axiomorph tensor payload"));
     }
     Ok(v)
@@ -166,7 +166,9 @@ fn connect(s:&mut Session,p:&Json)->Result<Json>{
     let name_formula=format!("{}!${}${}",gridcraft_formula::quote_sheet(&actual_sheet),gridcraft_core::col_to_letters(target_cell.col),target_cell.row+1);
     let mut link=TensorLink{source_doc,source_sheet,source_cell,target_doc,target_sheet:actual_sheet,target_cell,alias,name_formula,snapshot:Value::Empty};
     link.snapshot=source(s,&link)?;
+    let payload=link.snapshot.as_text().and_then(|key|doc(s,link.source_doc)?.wb.tensors.get(key));
     edit(s,|cx|{
+        if let Some(data)=payload { cx.wb.tensors.insert(data).map_err(|e|error(e.to_string()))?; }
         let sh=cx.sheet_mut(si)?;
         let mut c=Cell::value(link.snapshot.clone());
         c.style=sh.style_id(target_cell);
@@ -198,7 +200,9 @@ fn refresh(s:&mut Session,p:&Json)->Result<Json>{
     let si=d.wb.sheet_index(&link.target_sheet).ok_or_else(||error("Destination sheet is missing"))?;
     ensure_destination(d,si,link.target_cell,false)?;
     if value==link.snapshot {return Ok(json!({"name":link.alias,"status":"current","changed":false}));}
+    let payload=value.as_text().and_then(|key|doc(s,link.source_doc)?.wb.tensors.get(key));
     edit(s,|cx|{
+        if let Some(data)=payload { cx.wb.tensors.insert(data).map_err(|e|error(e.to_string()))?; }
         let sh=cx.sheet_mut(si)?;
         let mut c=Cell::value(value.clone());
         c.style=sh.style_id(link.target_cell);
@@ -292,4 +296,22 @@ mod tests {
         assert!(s.execute("workspace.tensorRefresh",json!({"name":"InputTensor"})).is_err());
         assert_eq!(s.documents().len(),1);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn large_tensor_snapshot_transfers_payload_and_json_roundtrips(){
+    let mut s=Session::new();
+    s.new_workbook();
+    let a=s.doc().unwrap().uid;
+    s.execute("cell.set",json!({"cell":"A1","input":"=TENSOR.FULL(\"100,100\",7)"})).unwrap();
+    s.new_workbook();
+    s.execute("workspace.tensorLink",json!({"sourceDoc":a,"sourceSheet":"Sheet1","sourceCell":"A1","targetSheet":"Sheet1","targetCell":"A1","name":"LargeTensor"})).unwrap();
+    let wb=&s.doc().unwrap().wb;
+    let v=wb.sheet(0).unwrap().value(CellRef::parse("A1").unwrap());
+    assert_eq!(wb.tensors.get(v.as_text().unwrap()).unwrap().len(),10_000);
+    assert!(crate::io::save_bytes(wb,"large.xlsx").is_err());
+    let bytes=crate::io::save_bytes(wb,"large.json").unwrap();
+    let (reopened,_)=crate::io::open_bytes("large.json",&bytes).unwrap();
+    assert_eq!(reopened.tensors.get(v.as_text().unwrap()).unwrap().values()[9999],7.);
 }

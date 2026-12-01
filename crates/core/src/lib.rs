@@ -9,6 +9,8 @@ pub mod date;
 pub mod parse;
 pub mod region;
 pub mod value;
+pub mod tensor_buffer;
+pub use tensor_buffer::{TensorBuffer, MAX_TENSOR_ELEMENTS, MAX_TENSOR_RANK, TENSOR_REFERENCE_PREFIX};
 
 pub use addr::{
     CategoryLevels, CellRef, MAX_COLS, MAX_ROWS, RangeRef, category_levels, col_to_letters, letters_to_col, quote_sheet, sheet_needs_quotes,

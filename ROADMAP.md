@@ -50,3 +50,7 @@ Registered 25 native TENSOR functions and connected them to existing workbook na
 ### Phase 5 — Cross-file tensor snapshots
 
 Added native session commands to enumerate open workbooks, link validated tensor snapshots by workbook UID and cell address, refresh explicitly, inspect link status and disconnect without deleting workbook data. Up to three participating workbooks and 32 links; document-level cycle detection and upstream-staleness propagation. Destination names and cells are regular workbook data. Links themselves are session-only; automatic live recalculation across files, persistent link identity/rebinding, a workspace-wide refresh scheduler and large tensor storage remain deferred. Four engine tests added; validation pending.
+
+### Before Phase 6 — Large tensor storage
+
+Implemented workbook-owned content-addressed Float64 buffers and AXT2 handles, replacing the 1,900-element worksheet bridge limit with the engine's 8,388,608-element cap. Added pool budgets, Arc sharing, exact-bit JSON serialization, cross-workbook payload transfer, export refusal and basic cell summaries. Added four tests; all still pending batch verification. Safe garbage collection, zero-copy engine adapters, clipboard integration and full-size persistence profiling remain follow-up tasks.

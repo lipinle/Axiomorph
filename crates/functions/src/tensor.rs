@@ -1,13 +1,14 @@
-//! Experimental worksheet bridge. Tensor payloads are bounded, immutable and self-contained.
-//! No process-global handles, side effects or implicit numeric/text coercion.
-//! AXT1 is an interim transport within the existing Value::Text, not a native tensor cell type.
+//! Worksheet bridge: AXT2 handles resolve only against the owning workbook's tensor pool.
+//! Legacy AXT1 envelopes remain readable; new results always use workbook-owned Float64 buffers.
 use axiomorph_tensor::{BinaryOp, Tensor, TensorError, UnaryOp, einsum_many};
 use gridcraft_core::{Array, CellError, Value};
 use crate::{Arg, Ctx, FnSpec};
 use crate::util::{A,R};
 
 const PREFIX: &str = "AXT1|";
-const LIMIT: usize = 1900;
+const LIMIT: usize = axiomorph_tensor::MAX_ELEMENTS;
+const LEGACY_LIMIT: usize = 1900;
+const SPILL_LIMIT: usize = 1_000_000;
 const TEXT_LIMIT: usize = 32767;
 const HEAVY_WORK: u64 = 20_000_000;
 
@@ -56,7 +57,7 @@ fn checked_shape(dims:&[usize])->R<usize> {
 
 fn parse_dims(s:&str)->R<Vec<usize>> {
     if s.is_empty() || s=="[]" { return Ok(Vec::new()); }
-    if s.len()>128 { return Err(CellError::Value); }
+    if s.len()>160 { return Err(CellError::Value); }
     s.split(',').map(|x| {
         let n=x.trim().parse::<usize>().map_err(|_|CellError::Value)?;
         if n==0 || n>LIMIT { Err(CellError::Num) } else { Ok(n) }
@@ -76,16 +77,11 @@ fn dimensions(v:&Value)->R<Vec<usize>> {
     Ok(d)
 }
 
-fn encode(t:&Tensor)->R<Value> {
-    checked_shape(t.shape())?;
-    let dims=t.shape().iter().map(usize::to_string).collect::<Vec<_>>().join(",");
-    let mut s=format!("{PREFIX}{dims}|");
-    use std::fmt::Write;
-    for x in t.view().iter() {
-        write!(&mut s,"{:016x}",x.to_bits()).map_err(|_|CellError::Value)?;
-    }
-    if s.len()>TEXT_LIMIT {return Err(CellError::Num);}
-    Ok(Value::from(s))
+fn encode(t:&Tensor,c:&mut dyn Ctx)->R<Value> {
+    let n=checked_shape(t.shape())?;
+    charge(c,(n as u64)*2)?;
+    let data=gridcraft_core::TensorBuffer::new(t.shape().to_vec(),t.values())?;
+    Ok(Value::from(c.tensor_put(std::sync::Arc::new(data))?))
 }
 
 fn decode(s:&str)->R<Tensor> {
@@ -93,7 +89,7 @@ fn decode(s:&str)->R<Tensor> {
     let (dims,data)=s.strip_prefix(PREFIX).and_then(|s|s.split_once('|')).ok_or(CellError::Value)?;
     let dims=parse_dims(dims)?;
     let n=checked_shape(&dims)?;
-    if data.len()!=n*16 {return Err(CellError::Value);}
+    if n>LEGACY_LIMIT || data.len()!=n*16 {return Err(CellError::Value);}
     let mut v=Vec::with_capacity(n);
     for chunk in data.as_bytes().chunks_exact(16) {
         let hex=std::str::from_utf8(chunk).map_err(|_|CellError::Value)?;
@@ -104,13 +100,19 @@ fn decode(s:&str)->R<Tensor> {
 }
 
 /// Strict conversion: numeric cells/ranges or our explicit versioned envelope only.
-fn load(v:&Value)->R<Tensor> {
+fn load(c:&mut dyn Ctx,v:&Value)->R<Tensor> {
     match v {
+        Value::Text(s) if s.starts_with(gridcraft_core::TENSOR_REFERENCE_PREFIX)=>{
+            let data=c.tensor_get(s).ok_or(CellError::Ref)?;
+            charge(c,data.len() as u64)?;
+            Tensor::from_values(data.shape(),data.values().to_vec()).map_err(map_error)
+        }
         Value::Text(s)=>decode(s),
-        Value::Array(a) if a.data.len()==1 && matches!(a.data.first(),Some(Value::Text(_)))=>load(single(v)?),
+        Value::Array(a) if a.data.len()==1 && matches!(a.data.first(),Some(Value::Text(_)))=>load(c,single(v)?),
         Value::Array(a)=>{
             let dims=[a.rows,a.cols];
             if checked_shape(&dims)?!=a.data.len(){return Err(CellError::Value);}
+            charge(c,a.data.len() as u64)?;
             let values=a.data.iter().map(numeric).collect::<R<Vec<_>>>()?;
             Tensor::from_values(&dims,values).map_err(map_error)
         }
@@ -120,115 +122,123 @@ fn load(v:&Value)->R<Tensor> {
 
 fn construct(a:&[Arg],c:&mut dyn Ctx)->R<Value>{
     charge(c,65536)?;
-    let t=load(at(a,0)?)?;
-    if a.len()==2 { encode(&t.reshape(&dimensions(at(a,1)?)?).map_err(map_error)?) } else { encode(&t) }
+    let t=load(c,at(a,0)?)?;
+    if a.len()==2 { encode(&t.reshape(&dimensions(at(a,1)?)?).map_err(map_error)?,c) } else { encode(&t,c) }
 }
 
 fn full(a:&[Arg],c:&mut dyn Ctx)->R<Value>{
     charge(c,65536)?;
-    encode(&Tensor::full(&dimensions(at(a,0)?)?,numeric(at(a,1)?)?).map_err(map_error)?)
+    let dims=dimensions(at(a,0)?)?;
+    charge(c,checked_shape(&dims)? as u64)?;
+    encode(&Tensor::full(&dims,numeric(at(a,1)?)?).map_err(map_error)?,c)
 }
 
 fn reshape(a:&[Arg],c:&mut dyn Ctx)->R<Value>{
     charge(c,65536)?;
-    encode(&load(at(a,0)?)?.reshape(&dimensions(at(a,1)?)?).map_err(map_error)?)
+    encode(&load(c,at(a,0)?)?.reshape(&dimensions(at(a,1)?)?).map_err(map_error)?,c)
 }
 
 fn shape_fn(a:&[Arg],c:&mut dyn Ctx)->R<Value>{
     charge(c,65536)?;
-    let t=load(at(a,0)?)?;
+    let t=load(c,at(a,0)?)?;
     Ok(Value::from(if t.rank()==0 {"[]".into()} else {t.shape().iter().map(usize::to_string).collect::<Vec<_>>().join(",")}))
 }
 
-fn rank(a:&[Arg],c:&mut dyn Ctx)->R<Value>{charge(c,65536)?;Ok(Value::number(load(at(a,0)?)?.rank() as f64))}
+fn rank(a:&[Arg],c:&mut dyn Ctx)->R<Value>{charge(c,65536)?;Ok(Value::number(load(c,at(a,0)?)?.rank() as f64))}
 fn get(a:&[Arg],c:&mut dyn Ctx)->R<Value>{
     charge(c,65536)?;
-    let t=load(at(a,0)?)?;
+    let t=load(c,at(a,0)?)?;
     let indices=a[1..].iter().map(|v|axis(&v.value)).collect::<R<Vec<_>>>()?;
     Ok(Value::number(t.get(&indices).map_err(map_error)?))
 }
 
 fn to_array(a:&[Arg],c:&mut dyn Ctx)->R<Value>{
     charge(c,65536)?;
-    let t=load(at(a,0)?)?;
+    let t=load(c,at(a,0)?)?;
     let (r,k)=match t.shape(){[]=>return Ok(Value::number(t.get(&[]).map_err(map_error)?)),[n]=>(1,*n),[r,k]=>(*r,*k),_=>return Err(CellError::Value)};
+    if r>gridcraft_core::MAX_ROWS as usize || k>gridcraft_core::MAX_COLS as usize || t.len()>SPILL_LIMIT {return Err(CellError::Num);}
     let v=t.values().into_iter().map(Value::number).collect();
     Ok(Array::new(r,k,v).ok_or(CellError::Value)?.into())
 }
 
 fn values(a:&[Arg],c:&mut dyn Ctx)->R<Value>{
     charge(c,65536)?;
-    Ok(Array::row(load(at(a,0)?)?.values().into_iter().map(Value::number).collect()).into())
+    let t=load(c,at(a,0)?)?;
+    if t.len()>gridcraft_core::MAX_COLS as usize{return Err(CellError::Num);}
+    Ok(Array::row(t.values().into_iter().map(Value::number).collect()).into())
 }
 
 fn slice(a:&[Arg],c:&mut dyn Ctx)->R<Value>{
     charge(c,65536)?;
-    let t=load(at(a,0)?)?;
+    let t=load(c,at(a,0)?)?;
     let start=axis(at(a,2)?)?;
     let end=integer(at(a,3)?)?; // inclusive one-based end == exclusive zero-based end
     let step=if a.len()==5 {integer(at(a,4)?)?} else {1};
-    encode(&t.slice_step(axis(at(a,1)?)?,start,end,step).map_err(map_error)?)
+    encode(&t.slice_step(axis(at(a,1)?)?,start,end,step).map_err(map_error)?,c)
 }
 
 fn transpose(a:&[Arg],c:&mut dyn Ctx)->R<Value>{
     charge(c,65536)?;
-    encode(&load(at(a,0)?)?.transpose().map_err(map_error)?)
+    encode(&load(c,at(a,0)?)?.transpose().map_err(map_error)?,c)
 }
 
 fn permute(a:&[Arg],c:&mut dyn Ctx)->R<Value>{
     charge(c,65536)?;
-    let t=load(at(a,0)?)?;
+    let t=load(c,at(a,0)?)?;
     let axes=a[1..].iter().map(|v|axis(&v.value)).collect::<R<Vec<_>>>()?;
-    encode(&t.permute(&axes).map_err(map_error)?)
+    encode(&t.permute(&axes).map_err(map_error)?,c)
 }
 
 fn broadcast(a:&[Arg],c:&mut dyn Ctx)->R<Value>{
     charge(c,65536)?;
-    encode(&load(at(a,0)?)?.broadcast_to(&dimensions(at(a,1)?)?).map_err(map_error)?)
+    let dims=dimensions(at(a,1)?)?;
+    charge(c,checked_shape(&dims)? as u64)?;
+    encode(&load(c,at(a,0)?)?.broadcast_to(&dims).map_err(map_error)?,c)
 }
 
 fn binary(a:&[Arg],c:&mut dyn Ctx,op:BinaryOp)->R<Value>{
     charge(c,65536)?;
-    let x=load(at(a,0)?)?;
-    let y=load(at(a,1)?)?;
-    checked_shape(&x.broadcast_shape(&y).map_err(map_error)?)?;
+    let x=load(c,at(a,0)?)?;
+    let y=load(c,at(a,1)?)?;
+    charge(c,checked_shape(&x.broadcast_shape(&y).map_err(map_error)?)? as u64)?;
     if matches!(op,BinaryOp::Divide) && y.view().iter().any(|&x|x==0.) {return Err(CellError::Div0);}
-    encode(&x.binary(&y,op).map_err(map_error)?)
+    encode(&x.binary(&y,op).map_err(map_error)?,c)
 }
 fn add(a:&[Arg],c:&mut dyn Ctx)->R<Value>{binary(a,c,BinaryOp::Add)}
 fn sub(a:&[Arg],c:&mut dyn Ctx)->R<Value>{binary(a,c,BinaryOp::Subtract)}
 fn mul(a:&[Arg],c:&mut dyn Ctx)->R<Value>{binary(a,c,BinaryOp::Multiply)}
 fn div(a:&[Arg],c:&mut dyn Ctx)->R<Value>{binary(a,c,BinaryOp::Divide)}
 fn pow(a:&[Arg],c:&mut dyn Ctx)->R<Value>{binary(a,c,BinaryOp::Power)}
-fn sqrt(a:&[Arg],c:&mut dyn Ctx)->R<Value>{charge(c,65536)?;encode(&load(at(a,0)?)?.unary(UnaryOp::Sqrt).map_err(map_error)?)}
+fn sqrt(a:&[Arg],c:&mut dyn Ctx)->R<Value>{charge(c,65536)?;encode(&load(c,at(a,0)?)?.unary(UnaryOp::Sqrt).map_err(map_error)?,c)}
 
 fn sum(a:&[Arg],c:&mut dyn Ctx)->R<Value>{
     charge(c,65536)?;
-    let t=load(at(a,0)?)?;
-    if a.len()==2 { encode(&t.sum_axis(axis(at(a,1)?)?).map_err(map_error)?) }
+    let t=load(c,at(a,0)?)?;
+    if a.len()==2 { encode(&t.sum_axis(axis(at(a,1)?)?).map_err(map_error)?,c) }
     else { Ok(Value::number(t.sum().map_err(map_error)?)) }
 }
 fn mean(a:&[Arg],c:&mut dyn Ctx)->R<Value>{
     charge(c,65536)?;
-    let t=load(at(a,0)?)?;
-    if a.len()==2 {encode(&t.mean_axis(axis(at(a,1)?)?).map_err(map_error)?)} else {Ok(Value::number(t.mean().map_err(map_error)?))}
+    let t=load(c,at(a,0)?)?;
+    if a.len()==2 {encode(&t.mean_axis(axis(at(a,1)?)?).map_err(map_error)?,c)} else {Ok(Value::number(t.mean().map_err(map_error)?))}
 }
 
 fn matmul(a:&[Arg],c:&mut dyn Ctx)->R<Value>{
     charge(c,HEAVY_WORK)?;
-    let x=load(at(a,0)?)?;
-    let y=load(at(a,1)?)?;
+    let x=load(c,at(a,0)?)?;
+    let y=load(c,at(a,1)?)?;
     if let ([m,k],[j,n])=(x.shape(),y.shape()) {
         if k!=j{return Err(CellError::Value);}
-        checked_shape(&[*m,*n])?;
+        let out=checked_shape(&[*m,*n])?;
+        charge(c,(out as u64).saturating_mul(*k as u64))?;
     } else {return Err(CellError::Value);}
-    encode(&x.matmul(&y).map_err(map_error)?)
+    encode(&x.matmul(&y).map_err(map_error)?,c)
 }
 
 fn einsum(a:&[Arg],c:&mut dyn Ctx)->R<Value>{
     charge(c,HEAVY_WORK)?;
     let expr=single(at(a,0)?)?.as_text().ok_or(CellError::Value)?;
-    let operands=a[1..].iter().map(|x|load(&x.value)).collect::<R<Vec<_>>>()?;
+    let operands=a[1..].iter().map(|x|load(c,&x.value)).collect::<R<Vec<_>>>()?;
     // Bound the union of labels before entering the kernel, including the two-input fast path.
     if expr.len()>256 || !expr.is_ascii(){return Err(CellError::Value);}
     let compact:String=expr.chars().filter(|x|!x.is_ascii_whitespace()).collect();
@@ -250,13 +260,13 @@ fn einsum(a:&[Arg],c:&mut dyn Ctx)->R<Value>{
     let work=dims.iter().filter(|&&x|x>0).try_fold(1_usize,|n,&d|n.checked_mul(d).filter(|&v|v<=2_000_000).ok_or(CellError::Num))?;
     if work>2_000_000{return Err(CellError::Num);}
     let refs:Vec<_>=operands.iter().collect();
-    encode(&einsum_many(expr,&refs).map_err(map_error)?)
+    encode(&einsum_many(expr,&refs).map_err(map_error)?,c)
 }
-fn inv(a:&[Arg],c:&mut dyn Ctx)->R<Value>{charge(c,HEAVY_WORK)?;encode(&load(at(a,0)?)?.inverse().map_err(map_error)?)}
-fn det(a:&[Arg],c:&mut dyn Ctx)->R<Value>{charge(c,HEAVY_WORK)?;Ok(Value::number(load(at(a,0)?)?.determinant().map_err(map_error)?))}
+fn inv(a:&[Arg],c:&mut dyn Ctx)->R<Value>{charge(c,HEAVY_WORK)?;encode(&load(c,at(a,0)?)?.inverse().map_err(map_error)?,c)}
+fn det(a:&[Arg],c:&mut dyn Ctx)->R<Value>{charge(c,HEAVY_WORK)?;Ok(Value::number(load(c,at(a,0)?)?.determinant().map_err(map_error)?))}
 fn solve(a:&[Arg],c:&mut dyn Ctx)->R<Value>{
     charge(c,HEAVY_WORK)?;
-    encode(&load(at(a,0)?)?.solve(&load(at(a,1)?)?).map_err(map_error)?)
+    encode(&load(c,at(a,0)?)?.solve(&load(c,at(a,1)?)?).map_err(map_error)?,c)
 }
 
 pub(crate) fn specs()->Vec<FnSpec>{

@@ -249,6 +249,9 @@ pub struct PhoneticString {
 pub struct Workbook {
     pub sheets: Vec<Arc<Sheet>>,
     pub names: Vec<DefinedName>,
+    /// Immutable numerical objects referenced by short AXT2 cell values; persisted in native JSON.
+    #[serde(default, skip_serializing_if = "crate::TensorStore::is_empty")]
+    pub tensors: crate::TensorStore,
     pub styles: StyleTable,
     pub theme: Theme,
     pub date_system: DateSystem,
@@ -620,6 +623,7 @@ impl Workbook {
         Workbook {
             sheets: vec![Arc::new(Sheet::new("Sheet1"))],
             names: vec![],
+            tensors: crate::TensorStore::default(),
             styles: StyleTable::default(),
             theme: Theme::default(),
             date_system: DateSystem::D1900,

@@ -3338,7 +3338,7 @@ mod tensor_formula_tests {
     #[test]
     fn tensor_errors_and_regular_formulas() {
         let mut t=T::new();
-        t.set("A1","=TENSOR.FULL(\"50,50\",1)");
+        t.set("A1","=TENSOR.FULL(\"4096,4096\",1)");
         assert_eq!(t.get("A1"),Value::Error(CellError::Num));
         t.set("A2","=TENSOR.DIV(TENSOR(1),0)");
         assert_eq!(t.get("A2"),Value::Error(CellError::Div0));
@@ -3349,4 +3349,26 @@ mod tensor_formula_tests {
         t.set("A5","=SUM(1,2,3)");
         assert_eq!(t.num("A5"),6.);
     }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn large_tensor_cells_and_references() {
+    let mut t=T::new();
+    t.set("A1","=TENSOR.FULL(\"100,100,10\",2)");
+    let v=t.get("A1");
+    let key=v.as_text().unwrap();
+    assert!(key.starts_with(gridcraft_core::TENSOR_REFERENCE_PREFIX));
+    assert_eq!(key.len(),69);
+    assert_eq!(t.wb.tensors.get(key).unwrap().len(),100_000);
+    t.set("B1","=TENSOR.GET(A1,100,100,10)");
+    t.set("B2","=TENSOR.SUM(A1)");
+    t.set("B3","=TENSOR.ADD(A1,3)");
+    t.set("C1","=TENSOR.GET(B3,1,1,1)");
+    assert_eq!(t.num("B1"),2.);
+    assert_eq!(t.num("B2"),200_000.);
+    assert_eq!(t.num("C1"),5.);
+    t.set("A1","=TENSOR.FULL(\"100,100,10\",4)");
+    assert_eq!(t.num("B2"),400_000.);
+    assert_eq!(t.num("C1"),7.);
 }

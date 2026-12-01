@@ -129,6 +129,8 @@ pub trait Ctx {
     }
     /// Charge bounded expensive tensor calls against the host's evaluation budget.
     fn spend_tensor_work(&mut self, _units: u64) -> bool { !self.exhausted() }
+    fn tensor_get(&self, _key: &str) -> Option<std::sync::Arc<gridcraft_core::TensorBuffer>> { None }
+    fn tensor_put(&mut self, _data: std::sync::Arc<gridcraft_core::TensorBuffer>) -> Result<String, CellError> { Err(CellError::Calc) }
     /// For GROUPBY/PIVOTBY: whether their function argument is a LAMBDA (its value is then not used).
     fn has_lambda(&self) -> bool {
         false
