@@ -1,315 +1,445 @@
 //! Bounded tensor inspector and explicit cross-workbook snapshot controls.
 use super::{Dialog, Json, SheetApp, json};
-use gridcraft_engine::core::{CellRef, TensorBuffer, TENSOR_REFERENCE_PREFIX};
+use egui::{Color32, RichText, Ui};
+use gridcraft_engine::core::{CellRef, TENSOR_REFERENCE_PREFIX, TensorBuffer};
 use std::sync::Arc;
-use egui::{Ui, RichText, Color32};
 
-const PAGE_ROWS:usize=12;
-const PAGE_COLS:usize=8;
+const PAGE_ROWS: usize = 12;
+const PAGE_COLS: usize = 8;
 
-pub(super) fn open(app:&SheetApp,workspace:bool)->Option<Dialog>{
-    let doc=app.session.active()?;
-    let sheet=doc.wb.active()?.name.clone();
-    let at=doc.selection.active.a1();
-    let (name,title)=if workspace{("tensorWorkspace","Tensor Workspace")}else{("tensorExplorer","Tensor Explorer")};
-    Some(Dialog::custom(name,title,json!({
-        "doc":doc.uid,"sheet":sheet,"cell":at,"rowAxis":0,"colAxis":1,
-        "coordinates":[],"rowPage":0,"colPage":0,"heatmap":false,
-        "sourceDoc":0,"sourceSheet":"","sourceCell":"A1","targetCell":at,"alias":"InputTensor"
-    })))
+pub(super) fn open(app: &SheetApp, workspace: bool) -> Option<Dialog> {
+    let doc = app.session.active()?;
+    let sheet = doc.wb.active()?.name.clone();
+    let at = doc.selection.active.a1();
+    let (name, title) = if workspace { ("tensorWorkspace", "Tensor Workspace") } else { ("tensorExplorer", "Tensor Explorer") };
+    Some(Dialog::custom(
+        name,
+        title,
+        json!({
+            "doc":doc.uid,"sheet":sheet,"cell":at,"rowAxis":0,"colAxis":1,
+            "coordinates":[],"rowPage":0,"colPage":0,"heatmap":false,
+            "sourceDoc":0,"sourceSheet":"","sourceCell":"A1","targetCell":at,"alias":"InputTensor"
+        }),
+    ))
 }
 
-fn text(d:&Dialog,key:&str)->String{
+fn text(d: &Dialog, key: &str) -> String {
     d.values.get(key).and_then(Json::as_str).unwrap_or_default().to_owned()
 }
-fn number(d:&Dialog,key:&str)->usize{
-    d.values.get(key).and_then(Json::as_u64).and_then(|n|usize::try_from(n).ok()).unwrap_or(0)
+fn number(d: &Dialog, key: &str) -> usize {
+    d.values.get(key).and_then(Json::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or(0)
 }
-fn set(d:&mut Dialog,key:&str,value:Json){d.values.insert(key.into(),value);}
-fn close(ui:&mut Ui,open:&mut bool){
+fn set(d: &mut Dialog, key: &str, value: Json) {
+    d.values.insert(key.into(), value);
+}
+fn close(ui: &mut Ui, open: &mut bool) {
     ui.separator();
-    if ui.button("Close").clicked(){*open=false;}
+    if ui.button("Close").clicked() {
+        *open = false;
+    }
 }
 
-fn doc_uid(d:&Dialog)->Option<u64>{d.values.get("doc").and_then(Json::as_u64)}
-fn pinned_doc<'a>(app:&'a SheetApp,d:&Dialog)->Option<&'a gridcraft_engine::DocState>{
-    let uid=doc_uid(d)?;
-    app.session.documents().iter().find(|x|x.uid==uid)
+fn doc_uid(d: &Dialog) -> Option<u64> {
+    d.values.get("doc").and_then(Json::as_u64)
 }
-fn edit_field(ui:&mut Ui,d:&mut Dialog,key:&str,label:&str){
-    let mut value=text(d,key);
-    ui.horizontal(|ui|{
+fn pinned_doc<'a>(app: &'a SheetApp, d: &Dialog) -> Option<&'a gridcraft_engine::DocState> {
+    let uid = doc_uid(d)?;
+    app.session.documents().iter().find(|x| x.uid == uid)
+}
+fn edit_field(ui: &mut Ui, d: &mut Dialog, key: &str, label: &str) {
+    let mut value = text(d, key);
+    ui.horizontal(|ui| {
         ui.label(label);
         ui.add(egui::TextEdit::singleline(&mut value).desired_width(180.).char_limit(255));
     });
-    set(d,key,json!(value));
+    set(d, key, json!(value));
 }
-fn sheet_choice(ui:&mut Ui,d:&mut Dialog,key:&str,label:&str,names:&[String]){
-    let mut selected=text(d,key);
-    if !names.contains(&selected){selected=names.first().cloned().unwrap_or_default();}
-    ui.horizontal(|ui|{
+fn sheet_choice(ui: &mut Ui, d: &mut Dialog, key: &str, label: &str, names: &[String]) {
+    let mut selected = text(d, key);
+    if !names.contains(&selected) {
+        selected = names.first().cloned().unwrap_or_default();
+    }
+    ui.horizontal(|ui| {
         ui.label(label);
-        egui::ComboBox::from_id_salt(key).selected_text(&selected).show_ui(ui,|ui|{
-            for n in names{ui.selectable_value(&mut selected,n.clone(),n);}
+        egui::ComboBox::from_id_salt(key).selected_text(&selected).show_ui(ui, |ui| {
+            for n in names {
+                ui.selectable_value(&mut selected, n.clone(), n);
+            }
         });
     });
-    set(d,key,json!(selected));
+    set(d, key, json!(selected));
 }
 
-fn selected_tensor(app:&SheetApp,d:&Dialog)->Option<(String,Arc<TensorBuffer>)>{
-    let doc=pinned_doc(app,d)?;
-    let sh=doc.wb.sheet(doc.wb.sheet_index(&text(d,"sheet"))?)?;
-    let at=CellRef::parse(&text(d,"cell"))?;
-    let value=sh.value(at);
-    let key=value.as_text()?.to_owned();
-    if !key.starts_with(TENSOR_REFERENCE_PREFIX){return None;}
-    Some((key.clone(),doc.wb.tensors.get(&key)?))
+fn selected_tensor(app: &SheetApp, d: &Dialog) -> Option<(String, Arc<TensorBuffer>)> {
+    let doc = pinned_doc(app, d)?;
+    let sh = doc.wb.sheet(doc.wb.sheet_index(&text(d, "sheet"))?)?;
+    let at = CellRef::parse(&text(d, "cell"))?;
+    let value = sh.value(at);
+    let key = value.as_text()?.to_owned();
+    if !key.starts_with(TENSOR_REFERENCE_PREFIX) {
+        return None;
+    }
+    Some((key.clone(), doc.wb.tensors.get(&key)?))
 }
 
 /// A rank-zero scalar has one cell; a vector is displayed as one column.
-fn plane(shape:&[usize],row_axis:usize,col_axis:usize)->Option<(usize,usize)>{
-    match shape{
-        []=>Some((1,1)),[n]=>Some((*n,1)),
-        _ if row_axis<shape.len()&&col_axis<shape.len()&&row_axis!=col_axis=>Some((shape[row_axis],shape[col_axis])),
-        _=>None,
+fn plane(shape: &[usize], row_axis: usize, col_axis: usize) -> Option<(usize, usize)> {
+    match shape {
+        [] => Some((1, 1)),
+        [n] => Some((*n, 1)),
+        _ if row_axis < shape.len() && col_axis < shape.len() && row_axis != col_axis => Some((shape[row_axis], shape[col_axis])),
+        _ => None,
     }
 }
-fn index(shape:&[usize],coords:&[usize],row_axis:usize,col_axis:usize,row:usize,col:usize)->Option<usize>{
-    let (rows,cols)=plane(shape,row_axis,col_axis)?;
-    if row>=rows||col>=cols||coords.len()!=shape.len(){return None;}
-    let mut offset=0_usize;
-    for (i,&dim) in shape.iter().enumerate(){
-        let v=if shape.len()==1||i==row_axis{row}else if i==col_axis{col}else{coords[i]};
-        if v>=dim{return None;}
-        offset=offset.checked_mul(dim)?.checked_add(v)?;
+fn index(shape: &[usize], coords: &[usize], row_axis: usize, col_axis: usize, row: usize, col: usize) -> Option<usize> {
+    let (rows, cols) = plane(shape, row_axis, col_axis)?;
+    if row >= rows || col >= cols || coords.len() != shape.len() {
+        return None;
+    }
+    let mut offset = 0_usize;
+    for (i, &dim) in shape.iter().enumerate() {
+        let v = if shape.len() == 1 || i == row_axis {
+            row
+        } else if i == col_axis {
+            col
+        } else {
+            coords[i]
+        };
+        if v >= dim {
+            return None;
+        }
+        offset = offset.checked_mul(dim)?.checked_add(v)?;
     }
     Some(offset)
 }
 
-fn axis_choice(ui:&mut Ui,id:&str,label:&str,axis:&mut usize,rank:usize){
+fn axis_choice(ui: &mut Ui, id: &str, label: &str, axis: &mut usize, rank: usize) {
     ui.label(label);
-    egui::ComboBox::from_id_salt(id).selected_text(format!("Axis {}",*axis+1)).show_ui(ui,|ui|{
-        for i in 0..rank{ui.selectable_value(axis,i,format!("Axis {}",i+1));}
+    egui::ComboBox::from_id_salt(id).selected_text(format!("Axis {}", *axis + 1)).show_ui(ui, |ui| {
+        for i in 0..rank {
+            ui.selectable_value(axis, i, format!("Axis {}", i + 1));
+        }
     });
 }
-fn page_control(ui:&mut Ui,label:&str,page:&mut usize,n:usize,size:usize){
-    let pages=n.div_ceil(size).max(1);
-    *page=(*page).min(pages-1);
-    ui.horizontal(|ui|{
-        ui.label(format!("{label}: {} / {pages}",*page+1));
-        if ui.add_enabled(*page>0,egui::Button::new("‹")).clicked(){*page-=1;}
-        if ui.add_enabled(*page+1<pages,egui::Button::new("›")).clicked(){*page+=1;}
+fn page_control(ui: &mut Ui, label: &str, page: &mut usize, n: usize, size: usize) {
+    let pages = n.div_ceil(size).max(1);
+    *page = (*page).min(pages - 1);
+    ui.horizontal(|ui| {
+        ui.label(format!("{label}: {} / {pages}", *page + 1));
+        if ui.add_enabled(*page > 0, egui::Button::new("‹")).clicked() {
+            *page -= 1;
+        }
+        if ui.add_enabled(*page + 1 < pages, egui::Button::new("›")).clicked() {
+            *page += 1;
+        }
     });
 }
 
-fn stats(t:&TensorBuffer)->Json{
-    let (mut min,mut max)=(f64::INFINITY,f64::NEG_INFINITY);
-    for &x in t.values(){min=min.min(x);max=max.max(x);}
+fn stats(t: &TensorBuffer) -> Json {
+    let (mut min, mut max) = (f64::INFINITY, f64::NEG_INFINITY);
+    for &x in t.values() {
+        min = min.min(x);
+        max = max.max(x);
+    }
     // Scale before summing to avoid overflow from intermediate totals.
-    let scale=min.abs().max(max.abs());
-    let mean=if scale==0.{0.}else{
-        let sum=t.values().iter().map(|x|x/scale).sum::<f64>();
-        (sum/t.len() as f64).clamp(-1.,1.)*scale
+    let scale = min.abs().max(max.abs());
+    let mean = if scale == 0. {
+        0.
+    } else {
+        let sum = t.values().iter().map(|x| x / scale).sum::<f64>();
+        (sum / t.len() as f64).clamp(-1., 1.) * scale
     };
     json!({"min":min,"max":max,"mean":mean})
 }
 
-fn heat_color(x:f64,lo:f64,hi:f64)->Color32{
-    let scale=lo.abs().max(hi.abs());
-    let p=if lo==hi||scale==0.{0.5}else{((x/scale-lo/scale)/(hi/scale-lo/scale)).clamp(0.,1.)};
-    Color32::from_rgb((45.+200.*p) as u8,(91.+135.*p) as u8,(160.+70.*p) as u8)
+fn heat_color(x: f64, lo: f64, hi: f64) -> Color32 {
+    let scale = lo.abs().max(hi.abs());
+    let p = if lo == hi || scale == 0. { 0.5 } else { ((x / scale - lo / scale) / (hi / scale - lo / scale)).clamp(0., 1.) };
+    Color32::from_rgb((45. + 200. * p) as u8, (91. + 135. * p) as u8, (160. + 70. * p) as u8)
 }
 
-pub(super) fn explorer(app:&mut SheetApp,ui:&mut Ui,d:&mut Dialog,open:&mut bool){
-    let Some(doc)=pinned_doc(app,d) else{ui.label("The original workbook is closed.");close(ui,open);return;};
+pub(super) fn explorer(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &mut bool) {
+    let Some(doc) = pinned_doc(app, d) else {
+        ui.label("The original workbook is closed.");
+        close(ui, open);
+        return;
+    };
     ui.strong(doc.display_title());
-    let names:Vec<_>=doc.wb.sheets.iter().map(|s|s.name.clone()).collect();
-    sheet_choice(ui,d,"sheet","Worksheet",&names);
-    edit_field(ui,d,"cell","Tensor cell");
-    if let Some(active)=app.session.active().filter(|x|Some(x.uid)==doc_uid(d)){
-        if ui.button("Use current selection").clicked(){
-            set(d,"cell",json!(active.selection.active.a1()));
-            if let Some(sh)=active.wb.active(){set(d,"sheet",json!(sh.name));}
+    let names: Vec<_> = doc.wb.sheets.iter().map(|s| s.name.clone()).collect();
+    sheet_choice(ui, d, "sheet", "Worksheet", &names);
+    edit_field(ui, d, "cell", "Tensor cell");
+    if let Some(active) = app.session.active().filter(|x| Some(x.uid) == doc_uid(d)) {
+        if ui.button("Use current selection").clicked() {
+            set(d, "cell", json!(active.selection.active.a1()));
+            if let Some(sh) = active.wb.active() {
+                set(d, "sheet", json!(sh.name));
+            }
         }
     }
-    let Some((key,t))=selected_tensor(app,d) else{
+    let Some((key, t)) = selected_tensor(app, d) else {
         ui.label("Select a cell containing a native AXT2 tensor. Convert an old AXT1 tensor with =TENSOR(cell).");
-        close(ui,open);return;
+        close(ui, open);
+        return;
     };
-    let shape=t.shape();
-    let rank=shape.len();
-    let shape_text=if rank==0{"scalar".to_owned()}else{shape.iter().map(usize::to_string).collect::<Vec<_>>().join(" × ")};
-    ui.horizontal_wrapped(|ui|{
+    let shape = t.shape();
+    let rank = shape.len();
+    let shape_text = if rank == 0 { "scalar".to_owned() } else { shape.iter().map(usize::to_string).collect::<Vec<_>>().join(" × ") };
+    ui.horizontal_wrapped(|ui| {
         ui.strong(format!("Shape: {shape_text}"));
         ui.label(format!("Rank: {rank}"));
-        ui.label(format!("Elements: {}",t.len()));
-        ui.label(format!("Float64 · {:.2} MiB",t.len() as f64*8./1048576.));
+        ui.label(format!("Elements: {}", t.len()));
+        ui.label(format!("Float64 · {:.2} MiB", t.len() as f64 * 8. / 1048576.));
     });
-    if text(d,"lastTensor")!=key{
-        set(d,"lastTensor",json!(key));
-        set(d,"rowPage",json!(0));set(d,"colPage",json!(0));
-        set(d,"coordinates",json!(vec![0_usize;rank]));
-        d.result=None;
+    if text(d, "lastTensor") != key {
+        set(d, "lastTensor", json!(key));
+        set(d, "rowPage", json!(0));
+        set(d, "colPage", json!(0));
+        set(d, "coordinates", json!(vec![0_usize; rank]));
+        d.result = None;
     }
-    let mut ra=number(d,"rowAxis").min(rank.saturating_sub(1));
-    let mut ca=number(d,"colAxis").min(rank.saturating_sub(1));
-    if rank>=2{
-        if ra==ca{ca=(ra+1)%rank;}
-        let old=(ra,ca);
-        ui.horizontal(|ui|{
-            axis_choice(ui,"rowAxis","Rows",&mut ra,rank);
-            if ra==ca{ca=old.0;}
-            axis_choice(ui,"colAxis","Columns",&mut ca,rank);
-            if ra==ca{ra=old.1;}
-            if ra==ca{ra=(ca+1)%rank;}
+    let mut ra = number(d, "rowAxis").min(rank.saturating_sub(1));
+    let mut ca = number(d, "colAxis").min(rank.saturating_sub(1));
+    if rank >= 2 {
+        if ra == ca {
+            ca = (ra + 1) % rank;
+        }
+        let old = (ra, ca);
+        ui.horizontal(|ui| {
+            axis_choice(ui, "rowAxis", "Rows", &mut ra, rank);
+            if ra == ca {
+                ca = old.0;
+            }
+            axis_choice(ui, "colAxis", "Columns", &mut ca, rank);
+            if ra == ca {
+                ra = old.1;
+            }
+            if ra == ca {
+                ra = (ca + 1) % rank;
+            }
         });
-        if old!=(ra,ca){set(d,"rowPage",json!(0));set(d,"colPage",json!(0));}
+        if old != (ra, ca) {
+            set(d, "rowPage", json!(0));
+            set(d, "colPage", json!(0));
+        }
     }
-    set(d,"rowAxis",json!(ra));set(d,"colAxis",json!(ca));
-    let mut coords:Vec<usize>=d.values.get("coordinates").and_then(Json::as_array).map(|a|a.iter().map(|v|v.as_u64().and_then(|n|usize::try_from(n).ok()).unwrap_or(0)).collect()).unwrap_or_default();
-    coords.resize(rank,0);
-    if rank>2{
+    set(d, "rowAxis", json!(ra));
+    set(d, "colAxis", json!(ca));
+    let mut coords: Vec<usize> = d
+        .values
+        .get("coordinates")
+        .and_then(Json::as_array)
+        .map(|a| a.iter().map(|v| v.as_u64().and_then(|n| usize::try_from(n).ok()).unwrap_or(0)).collect())
+        .unwrap_or_default();
+    coords.resize(rank, 0);
+    if rank > 2 {
         ui.label("Fixed axes (one-based indices)");
-        egui::ScrollArea::vertical().id_salt("tensor_axes").max_height(96.).show(ui,|ui|{
-            ui.horizontal_wrapped(|ui|{
-                for i in 0..rank{
-                    if i==ra||i==ca{continue;}
-                    let mut n=coords[i].min(shape[i]-1)+1;
-                    ui.label(format!("Axis {}",i+1));
+        egui::ScrollArea::vertical().id_salt("tensor_axes").max_height(96.).show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                for i in 0..rank {
+                    if i == ra || i == ca {
+                        continue;
+                    }
+                    let mut n = coords[i].min(shape[i] - 1) + 1;
+                    ui.label(format!("Axis {}", i + 1));
                     ui.add(egui::DragValue::new(&mut n).range(1..=shape[i]));
-                    coords[i]=n-1;
+                    coords[i] = n - 1;
                 }
             });
         });
     }
-    set(d,"coordinates",json!(coords));
-    let Some((rows,cols))=plane(shape,ra,ca) else{close(ui,open);return;};
-    let mut rp=number(d,"rowPage");let mut cp=number(d,"colPage");
-    ui.horizontal_wrapped(|ui|{
-        page_control(ui,"Row page",&mut rp,rows,PAGE_ROWS);
-        page_control(ui,"Column page",&mut cp,cols,PAGE_COLS);
+    set(d, "coordinates", json!(coords));
+    let Some((rows, cols)) = plane(shape, ra, ca) else {
+        close(ui, open);
+        return;
+    };
+    let mut rp = number(d, "rowPage");
+    let mut cp = number(d, "colPage");
+    ui.horizontal_wrapped(|ui| {
+        page_control(ui, "Row page", &mut rp, rows, PAGE_ROWS);
+        page_control(ui, "Column page", &mut cp, cols, PAGE_COLS);
     });
-    set(d,"rowPage",json!(rp));set(d,"colPage",json!(cp));
-    let mut heat=d.values.get("heatmap").and_then(Json::as_bool).unwrap_or(false);
-    ui.checkbox(&mut heat,"Heatmap (visible page range)");
-    set(d,"heatmap",json!(heat));
-    let r0=rp*PAGE_ROWS;let r1=(r0+PAGE_ROWS).min(rows);
-    let c0=cp*PAGE_COLS;let c1=(c0+PAGE_COLS).min(cols);
-    let value=|r,c|index(shape,&coords,ra,ca,r,c).and_then(|i|t.values().get(i)).copied();
-    let mut lo=f64::INFINITY;let mut hi=f64::NEG_INFINITY;
-    for r in r0..r1{for c in c0..c1{if let Some(v)=value(r,c){lo=lo.min(v);hi=hi.max(v);}}}
-    egui::ScrollArea::both().id_salt("tensor_page").max_height(300.).show(ui,|ui|{
-        egui::Grid::new("tensor_values").striped(!heat).show(ui,|ui|{
+    set(d, "rowPage", json!(rp));
+    set(d, "colPage", json!(cp));
+    let mut heat = d.values.get("heatmap").and_then(Json::as_bool).unwrap_or(false);
+    ui.checkbox(&mut heat, "Heatmap (visible page range)");
+    set(d, "heatmap", json!(heat));
+    let r0 = rp * PAGE_ROWS;
+    let r1 = (r0 + PAGE_ROWS).min(rows);
+    let c0 = cp * PAGE_COLS;
+    let c1 = (c0 + PAGE_COLS).min(cols);
+    let value = |r, c| index(shape, &coords, ra, ca, r, c).and_then(|i| t.values().get(i)).copied();
+    let mut lo = f64::INFINITY;
+    let mut hi = f64::NEG_INFINITY;
+    for r in r0..r1 {
+        for c in c0..c1 {
+            if let Some(v) = value(r, c) {
+                lo = lo.min(v);
+                hi = hi.max(v);
+            }
+        }
+    }
+    egui::ScrollArea::both().id_salt("tensor_page").max_height(300.).show(ui, |ui| {
+        egui::Grid::new("tensor_values").striped(!heat).show(ui, |ui| {
             ui.strong("Row / Col");
-            for c in c0..c1{ui.strong((c+1).to_string());}
+            for c in c0..c1 {
+                ui.strong((c + 1).to_string());
+            }
             ui.end_row();
-            for r in r0..r1{
-                ui.strong((r+1).to_string());
-                for c in c0..c1{
-                    if let Some(v)=value(r,c){
-                        let label=RichText::new(format!("{v:.6e}")).monospace();
-                        let label=if heat{label.background_color(heat_color(v,lo,hi)).color(Color32::BLACK)}else{label};
+            for r in r0..r1 {
+                ui.strong((r + 1).to_string());
+                for c in c0..c1 {
+                    if let Some(v) = value(r, c) {
+                        let label = RichText::new(format!("{v:.6e}")).monospace();
+                        let label = if heat { label.background_color(heat_color(v, lo, hi)).color(Color32::BLACK) } else { label };
                         ui.label(label).on_hover_text(format!("Full value: {v:.17e}"));
-                    }else{ui.label("—");}
+                    } else {
+                        ui.label("—");
+                    }
                 }
                 ui.end_row();
             }
         });
     });
-    if heat{ui.label(format!("Page range: {lo:.6e} … {hi:.6e}"));}
-    if ui.button("Calculate full tensor statistics").clicked(){d.result=Some(stats(&t));}
-    if let Some(s)=&d.result{
-        ui.horizontal_wrapped(|ui|{
-            for (label,key) in [("Min","min"),("Max","max"),("Mean","mean")]{
-                if let Some(x)=s.get(key).and_then(Json::as_f64){ui.label(format!("{label}: {x:.8e}"));}
+    if heat {
+        ui.label(format!("Page range: {lo:.6e} … {hi:.6e}"));
+    }
+    if ui.button("Calculate full tensor statistics").clicked() {
+        d.result = Some(stats(&t));
+    }
+    if let Some(s) = &d.result {
+        ui.horizontal_wrapped(|ui| {
+            for (label, key) in [("Min", "min"), ("Max", "max"), ("Mean", "mean")] {
+                if let Some(x) = s.get(key).and_then(Json::as_f64) {
+                    ui.label(format!("{label}: {x:.8e}"));
+                }
             }
         });
     }
     ui.label("Read-only preview · only the visible page is rendered.");
-    close(ui,open);
+    close(ui, open);
 }
 
-pub(super) fn workspace(app:&mut SheetApp,ui:&mut Ui,d:&mut Dialog,open:&mut bool){
-    let Some(doc)=pinned_doc(app,d) else{ui.label("The destination workbook is closed.");close(ui,open);return;};
-    let uid=doc.uid;
-    let title=doc.display_title();
-    let target_sheets:Vec<_>=doc.wb.sheets.iter().map(|s|s.name.clone()).collect();
-    let active=app.session.active().is_some_and(|x|x.uid==uid);
+pub(super) fn workspace(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &mut bool) {
+    let Some(doc) = pinned_doc(app, d) else {
+        ui.label("The destination workbook is closed.");
+        close(ui, open);
+        return;
+    };
+    let uid = doc.uid;
+    let title = doc.display_title();
+    let target_sheets: Vec<_> = doc.wb.sheets.iter().map(|s| s.name.clone()).collect();
+    let active = app.session.active().is_some_and(|x| x.uid == uid);
     ui.strong(format!("Destination: {title}"));
-    if !active{ui.label("Activate the original destination workbook before changing links.");close(ui,open);return;}
-    let sources:Vec<_>=app.session.documents().iter().filter(|x|x.uid!=uid).map(|x|(x.uid,x.display_title(),x.wb.sheets.iter().map(|s|s.name.clone()).collect::<Vec<_>>())).collect();
+    if !active {
+        ui.label("Activate the original destination workbook before changing links.");
+        close(ui, open);
+        return;
+    }
+    let sources: Vec<_> = app
+        .session
+        .documents()
+        .iter()
+        .filter(|x| x.uid != uid)
+        .map(|x| (x.uid, x.display_title(), x.wb.sheets.iter().map(|s| s.name.clone()).collect::<Vec<_>>()))
+        .collect();
     ui.label("Links are manual snapshots, not live references. Refresh upstream workbooks first.");
-    if let Ok(list)=app.session.run("workspace.tensorLinks",json!({})){
-        egui::ScrollArea::vertical().id_salt("tensor_links").max_height(190.).show(ui,|ui|{
-            if let Some(links)=list.as_array(){
-                if links.is_empty(){ui.label("No active tensor links.");}
-                for link in links{
-                    let name=link["name"].as_str().unwrap_or_default();
-                    let status=link["status"].as_str().unwrap_or("unknown");
-                    let origin=link["sourceDoc"].as_u64().and_then(|id|sources.iter().find(|x|x.0==id)).map(|x|x.1.as_str()).unwrap_or("Closed source");
-                    ui.group(|ui|{
-                        ui.horizontal_wrapped(|ui|{
+    if let Ok(list) = app.session.run("workspace.tensorLinks", json!({})) {
+        egui::ScrollArea::vertical().id_salt("tensor_links").max_height(190.).show(ui, |ui| {
+            if let Some(links) = list.as_array() {
+                if links.is_empty() {
+                    ui.label("No active tensor links.");
+                }
+                for link in links {
+                    let name = link["name"].as_str().unwrap_or_default();
+                    let status = link["status"].as_str().unwrap_or("unknown");
+                    let origin =
+                        link["sourceDoc"].as_u64().and_then(|id| sources.iter().find(|x| x.0 == id)).map(|x| x.1.as_str()).unwrap_or("Closed source");
+                    ui.group(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.strong(name);
-                            ui.label(format!("{origin}: {}!{} → {}!{}",link["sourceSheet"].as_str().unwrap_or(""),link["sourceCell"].as_str().unwrap_or(""),link["targetSheet"].as_str().unwrap_or(""),link["targetCell"].as_str().unwrap_or("")));
+                            ui.label(format!(
+                                "{origin}: {}!{} → {}!{}",
+                                link["sourceSheet"].as_str().unwrap_or(""),
+                                link["sourceCell"].as_str().unwrap_or(""),
+                                link["targetSheet"].as_str().unwrap_or(""),
+                                link["targetCell"].as_str().unwrap_or("")
+                            ));
                         });
-                        ui.horizontal_wrapped(|ui|{
+                        ui.horizontal_wrapped(|ui| {
                             ui.label(format!("Status: {status}"));
-                            if ui.button("Refresh").clicked(){app.run_or_alert("workspace.tensorRefresh",json!({"name":name}));}
-                            if ui.button("Disconnect (keep values)").clicked(){app.run_or_alert("workspace.tensorUnlink",json!({"name":name}));}
+                            if ui.button("Refresh").clicked() {
+                                app.run_or_alert("workspace.tensorRefresh", json!({"name":name}));
+                            }
+                            if ui.button("Disconnect (keep values)").clicked() {
+                                app.run_or_alert("workspace.tensorUnlink", json!({"name":name}));
+                            }
                         });
                     });
                 }
             }
         });
-    }else{ui.label("Link status unavailable.");}
+    } else {
+        ui.label("Link status unavailable.");
+    }
     ui.separator();
     ui.strong("Connect another open workbook");
-    if sources.is_empty(){ui.label("Open a second workbook before connecting a tensor.");close(ui,open);return;}
-    let mut source=d.values.get("sourceDoc").and_then(Json::as_u64).unwrap_or(0);
-    if !sources.iter().any(|x|x.0==source){source=sources[0].0;}
-    let title=sources.iter().find(|x|x.0==source).map(|x|x.1.as_str()).unwrap_or("");
-    egui::ComboBox::from_id_salt("source_document").selected_text(title).show_ui(ui,|ui|{
-        for (id,title,_) in &sources{ui.selectable_value(&mut source,*id,title);}
-    });
-    set(d,"sourceDoc",json!(source));
-    if let Some((_,_,sheets))=sources.iter().find(|x|x.0==source){
-        sheet_choice(ui,d,"sourceSheet","Source worksheet",sheets);
+    if sources.is_empty() {
+        ui.label("Open a second workbook before connecting a tensor.");
+        close(ui, open);
+        return;
     }
-    edit_field(ui,d,"sourceCell","Source tensor cell");
-    sheet_choice(ui,d,"sheet","Destination worksheet",&target_sheets);
-    edit_field(ui,d,"targetCell","Destination empty cell");
-    edit_field(ui,d,"alias","Workbook name");
-    if ui.button("Connect snapshot").clicked(){
-        app.run_or_alert("workspace.tensorLink",json!({
-            "sourceDoc":source,"sourceSheet":text(d,"sourceSheet"),"sourceCell":text(d,"sourceCell"),
-            "targetSheet":text(d,"sheet"),"targetCell":text(d,"targetCell"),"name":text(d,"alias")
-        }));
+    let mut source = d.values.get("sourceDoc").and_then(Json::as_u64).unwrap_or(0);
+    if !sources.iter().any(|x| x.0 == source) {
+        source = sources[0].0;
+    }
+    let title = sources.iter().find(|x| x.0 == source).map(|x| x.1.as_str()).unwrap_or("");
+    egui::ComboBox::from_id_salt("source_document").selected_text(title).show_ui(ui, |ui| {
+        for (id, title, _) in &sources {
+            ui.selectable_value(&mut source, *id, title);
+        }
+    });
+    set(d, "sourceDoc", json!(source));
+    if let Some((_, _, sheets)) = sources.iter().find(|x| x.0 == source) {
+        sheet_choice(ui, d, "sourceSheet", "Source worksheet", sheets);
+    }
+    edit_field(ui, d, "sourceCell", "Source tensor cell");
+    sheet_choice(ui, d, "sheet", "Destination worksheet", &target_sheets);
+    edit_field(ui, d, "targetCell", "Destination empty cell");
+    edit_field(ui, d, "alias", "Workbook name");
+    if ui.button("Connect snapshot").clicked() {
+        app.run_or_alert(
+            "workspace.tensorLink",
+            json!({
+                "sourceDoc":source,"sourceSheet":text(d,"sourceSheet"),"sourceCell":text(d,"sourceCell"),
+                "targetSheet":text(d,"sheet"),"targetCell":text(d,"targetCell"),"name":text(d,"alias")
+            }),
+        );
     }
     ui.label("Only open workbooks can be linked. Link metadata lasts for this session.");
-    close(ui,open);
+    close(ui, open);
 }
 
 #[cfg(test)]
-mod tests{
+mod tests {
     use super::*;
     #[test]
-    fn scalar_vector_and_nonstandard_plane_indexing(){
-        assert_eq!(index(&[],&[],0,0,0,0),Some(0));
-        assert_eq!(index(&[9],&[0],0,0,8,0),Some(8));
-        assert_eq!(index(&[2,3,4],&[1,0,0],2,1,3,2),Some(23));
-        assert_eq!(index(&[2,3,4],&[1,0,0],1,2,2,3),Some(23));
-        assert_eq!(index(&[2,3],&[0,0],0,0,0,0),None);
-        assert_eq!(index(&[2,3],&[0,0],0,1,2,0),None);
+    fn scalar_vector_and_nonstandard_plane_indexing() {
+        assert_eq!(index(&[], &[], 0, 0, 0, 0), Some(0));
+        assert_eq!(index(&[9], &[0], 0, 0, 8, 0), Some(8));
+        assert_eq!(index(&[2, 3, 4], &[1, 0, 0], 2, 1, 3, 2), Some(23));
+        assert_eq!(index(&[2, 3, 4], &[1, 0, 0], 1, 2, 2, 3), Some(23));
+        assert_eq!(index(&[2, 3], &[0, 0], 0, 0, 0, 0), None);
+        assert_eq!(index(&[2, 3], &[0, 0], 0, 1, 2, 0), None);
     }
     #[test]
-    fn large_plane_last_page_does_not_materialize_tensor(){
-        assert_eq!(plane(&[256,256,128],0,2),Some((256,128)));
-        assert_eq!(index(&[256,256,128],&[0,255,0],0,2,255,127),Some(8_388_607));
+    fn large_plane_last_page_does_not_materialize_tensor() {
+        assert_eq!(plane(&[256, 256, 128], 0, 2), Some((256, 128)));
+        assert_eq!(index(&[256, 256, 128], &[0, 255, 0], 0, 2, 255, 127), Some(8_388_607));
     }
     #[test]
-    fn statistics_and_heatmap_handle_extreme_finite_values(){
-        let t=TensorBuffer::new(vec![2],vec![-f64::MAX,f64::MAX]).unwrap();
-        assert_eq!(stats(&t)["mean"].as_f64(),Some(0.));
-        assert_ne!(heat_color(-f64::MAX,-f64::MAX,f64::MAX),heat_color(f64::MAX,-f64::MAX,f64::MAX));
+    fn statistics_and_heatmap_handle_extreme_finite_values() {
+        let t = TensorBuffer::new(vec![2], vec![-f64::MAX, f64::MAX]).unwrap();
+        assert_eq!(stats(&t)["mean"].as_f64(), Some(0.));
+        assert_ne!(heat_color(-f64::MAX, -f64::MAX, f64::MAX), heat_color(f64::MAX, -f64::MAX, f64::MAX));
     }
 }

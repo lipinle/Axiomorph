@@ -28,9 +28,9 @@ mod ref_edit;
 mod show;
 mod sort_dialog;
 mod spelling;
-mod zoom;
 #[cfg(not(target_arch = "wasm32"))]
 mod tensor;
+mod zoom;
 
 use analysis::toolpak_defaults;
 use charts::select_chart;

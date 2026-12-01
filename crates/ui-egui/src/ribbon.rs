@@ -23,10 +23,10 @@ mod insert;
 mod page_layout;
 mod review;
 mod shortcuts;
-mod title_bar;
-mod view;
 #[cfg(not(target_arch = "wasm32"))]
 mod tensor;
+mod title_bar;
+mod view;
 
 use automate::automate;
 use contextual::{chart_design, table_design};
@@ -45,10 +45,18 @@ pub use title_bar::{MAC_CONTENT_LEFT, MAC_TITLE_BAR, TITLE_LEFT_PAD, title_bar, 
 use title_bar::{TITLE_BAR_H, TITLE_CONTROL_H};
 use view::view;
 
-pub const TABS: &[&str] = &["Home", "Insert", "Page Layout", "Formulas", "Data",
+pub const TABS: &[&str] = &[
+    "Home",
+    "Insert",
+    "Page Layout",
+    "Formulas",
+    "Data",
     #[cfg(not(target_arch = "wasm32"))]
     "Tensor",
-    "Review", "View", "Automate"];
+    "Review",
+    "View",
+    "Automate",
+];
 const _: () = assert!(TITLE_CONTROL_H < TITLE_BAR_H, "title-bar controls keep a margin above and below");
 
 /// Draws the ribbon tabs and the active tab's horizontally scrollable card, resetting an unavailable contextual tab to Home.

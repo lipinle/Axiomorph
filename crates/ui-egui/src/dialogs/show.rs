@@ -180,7 +180,7 @@ pub fn show(app: &mut SheetApp, ctx: &egui::Context) {
     let mut confirm = false;
     let width = match d.name.as_str() {
         "formatCells" => 560.0,
-        "tensorExplorer" | "tensorWorkspace" => 760.0_f32.min((ctx.content_rect().width()-40.0).max(300.0)),
+        "tensorExplorer" | "tensorWorkspace" => 760.0_f32.min((ctx.content_rect().width() - 40.0).max(300.0)),
         "about" => 820.0,
         "insertFunction" | "commandSearch" | "nameManager" | "manageRules" | "newFormattingRule" | "journal" | "agents" | "equation" => 520.0,
         "macros" => 480.0,
