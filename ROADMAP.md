@@ -28,3 +28,9 @@ Initial branding and documentation cleanup. Runtime identity, remaining UI strin
 - Remove Draw, decorative object insertion, WordArt, form-control creation, spelling, Flash Fill, workbook-theme editing, and macro authoring/execution commands from the normal scientific workflow.
 - Keep the workbook model, XLSX readers/writers, existing object rendering, charting, equations, statistics, Solver, data validation, and CLI.
 - Pending: check legacy shortcuts and context menus, migrate tests that intentionally exercise removed commands, separate desktop identity and upstream launcher/nightly runtime, then verify formatting, lint, build and file round trips. Web and platform-specific packages remain in source for compatibility but are not release priorities.
+
+## Tensor engine implementation (scientific-scope)
+
+- Initial standalone dense f64 engine added under `crates/tensor`: ndarray storage and broadcasting, Rayon parallel elementwise operations, faer-backed general axis contraction and limited explicit einsum.
+- Added shape, finite-value and operation-budget checks plus regression tests. Build and test results pending the consolidated validation run.
+- Next: review dependency resolution and lockfile, connect tensor handles and names to formula evaluation, add storage/persistence, extend linear algebra and einsum, then integrate the three-file workspace and explorer.

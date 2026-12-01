@@ -4,7 +4,7 @@
 
 Axiomorph is an independent Rust-based fork of GridCraft, focused on numerical mathematics, multidimensional arrays and coordinated calculations across multiple files.
 
-> **Development status:** early fork. Tensor computing, a linked three-file workspace and fork-specific installers are planned, not yet implemented or verified. No official Axiomorph binaries are available.
+> **Development status:** early fork. An independent tensor core is in development on scientific-scope; spreadsheet integration, a linked three-file workspace and fork-specific installers are not yet implemented or verified. No official Axiomorph binaries are available.
 
 ## Direction
 
@@ -42,3 +42,7 @@ ArtCraft trademarks and logos are not licensed under the software license. The o
 ## Scientific scope (development)
 
 The scientific-scope branch removes office-oriented ribbon tools and their registered commands while retaining document-model and file-format compatibility code. Existing objects and scripts are not deliberately erased from imported workbooks. Compatibility round trips and builds still require verification; this is not a release.
+
+## Tensor engine (experimental)
+
+See [crates/tensor](crates/tensor/README.md) for the ndarray + faer + Rayon backend and its current limitations. This standalone API is not yet connected to workbook formulas or the GUI. Compilation and tests are pending batch validation.
