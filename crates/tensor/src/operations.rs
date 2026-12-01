@@ -1,18 +1,39 @@
 //! Additional eager transformations and elementwise operations.
+use crate::{Result, Tensor, TensorError, shape};
 use ndarray::{Axis, Slice, concatenate, stack};
 use rayon::prelude::*;
-use crate::{Result, Tensor, TensorError, shape};
 
 #[derive(Debug, Clone, Copy)]
-pub enum UnaryOp { Negate, Abs, Square, Sqrt, Exp, Ln, Sin, Cos, Tan, Floor, Ceil, Round }
+pub enum UnaryOp {
+    Negate,
+    Abs,
+    Square,
+    Sqrt,
+    Exp,
+    Ln,
+    Sin,
+    Cos,
+    Tan,
+    Floor,
+    Ceil,
+    Round,
+}
 
 impl UnaryOp {
     fn apply(self, x: f64) -> f64 {
         match self {
-            Self::Negate => -x, Self::Abs => x.abs(), Self::Square => x * x,
-            Self::Sqrt => x.sqrt(), Self::Exp => x.exp(), Self::Ln => x.ln(),
-            Self::Sin => x.sin(), Self::Cos => x.cos(), Self::Tan => x.tan(),
-            Self::Floor => x.floor(), Self::Ceil => x.ceil(), Self::Round => x.round(),
+            Self::Negate => -x,
+            Self::Abs => x.abs(),
+            Self::Square => x * x,
+            Self::Sqrt => x.sqrt(),
+            Self::Exp => x.exp(),
+            Self::Ln => x.ln(),
+            Self::Sin => x.sin(),
+            Self::Cos => x.cos(),
+            Self::Tan => x.tan(),
+            Self::Floor => x.floor(),
+            Self::Ceil => x.ceil(),
+            Self::Round => x.round(),
         }
     }
 }
@@ -20,11 +41,15 @@ impl UnaryOp {
 impl Tensor {
     pub fn full(dims: &[usize], value: f64) -> Result<Self> {
         let n = shape::size(dims)?;
-        if !value.is_finite() { return Err(TensorError::NonFinite); }
+        if !value.is_finite() {
+            return Err(TensorError::NonFinite);
+        }
         Self::from_values(dims, vec![value; n])
     }
 
-    pub fn ones(dims: &[usize]) -> Result<Self> { Self::full(dims, 1.) }
+    pub fn ones(dims: &[usize]) -> Result<Self> {
+        Self::full(dims, 1.)
+    }
 
     pub fn unary(&self, op: UnaryOp) -> Result<Self> {
         let mut values = self.values();
@@ -41,34 +66,42 @@ impl Tensor {
         if axis >= self.rank() || start >= end || end > self.shape()[axis] || step == 0 || step > isize::MAX as usize {
             return Err(TensorError::Index);
         }
-        let source=self.view();
+        let source = self.view();
         let view = source.slice_axis(Axis(axis), Slice::new(start as isize, Some(end as isize), step as isize));
         Self::from_values(view.shape(), view.iter().copied().collect())
     }
 
     /// Select one index and remove the corresponding dimension.
     pub fn select(&self, axis: usize, index: usize) -> Result<Self> {
-        if axis >= self.rank() || index >= self.shape()[axis] { return Err(TensorError::Index); }
-        let source=self.view();
+        if axis >= self.rank() || index >= self.shape()[axis] {
+            return Err(TensorError::Index);
+        }
+        let source = self.view();
         let view = source.index_axis(Axis(axis), index);
         Self::from_values(view.shape(), view.iter().copied().collect())
     }
 
     pub fn expand_dims(&self, axis: usize) -> Result<Self> {
-        if axis > self.rank() { return Err(TensorError::Index); }
+        if axis > self.rank() {
+            return Err(TensorError::Index);
+        }
         let mut dims = self.shape().to_vec();
         dims.insert(axis, 1);
         self.reshape(&dims)
     }
 
     pub fn squeeze(&self, axis: usize) -> Result<Self> {
-        if axis >= self.rank() || self.shape()[axis] != 1 { return Err(TensorError::Index); }
+        if axis >= self.rank() || self.shape()[axis] != 1 {
+            return Err(TensorError::Index);
+        }
         let mut dims = self.shape().to_vec();
         dims.remove(axis);
         self.reshape(&dims)
     }
 
-    pub fn flatten(&self) -> Result<Self> { self.reshape(&[self.len()]) }
+    pub fn flatten(&self) -> Result<Self> {
+        self.reshape(&[self.len()])
+    }
 
     /// Reverse axis order, following NumPy's default transpose convention.
     pub fn transpose(&self) -> Result<Self> {
@@ -78,7 +111,9 @@ impl Tensor {
     /// Join tensors along an existing axis. Validate output size before allocating.
     pub fn concatenate(axis: usize, tensors: &[Self]) -> Result<Self> {
         let first = tensors.first().ok_or(TensorError::Mismatch)?;
-        if axis >= first.rank() { return Err(TensorError::Index); }
+        if axis >= first.rank() {
+            return Err(TensorError::Index);
+        }
         let mut dims = first.shape().to_vec();
         dims[axis] = 0;
         for t in tensors {
@@ -95,8 +130,12 @@ impl Tensor {
     /// Join equally shaped tensors along a new axis.
     pub fn stack(axis: usize, tensors: &[Self]) -> Result<Self> {
         let first = tensors.first().ok_or(TensorError::Mismatch)?;
-        if axis > first.rank() { return Err(TensorError::Index); }
-        if tensors.iter().any(|t| t.shape() != first.shape()) { return Err(TensorError::Mismatch); }
+        if axis > first.rank() {
+            return Err(TensorError::Index);
+        }
+        if tensors.iter().any(|t| t.shape() != first.shape()) {
+            return Err(TensorError::Mismatch);
+        }
         let mut dims = first.shape().to_vec();
         dims.insert(axis, tensors.len());
         shape::size(&dims)?;
@@ -106,34 +145,45 @@ impl Tensor {
 
     /// Mean with scaled terms, avoiding overflow of an intermediate unscaled sum.
     pub fn mean_axis(&self, axis: usize) -> Result<Self> {
-        if axis >= self.rank() { return Err(TensorError::Index); }
+        if axis >= self.rank() {
+            return Err(TensorError::Index);
+        }
         let n = self.shape()[axis] as f64;
         let result = self.view().map_axis(Axis(axis), |lane| lane.iter().map(|x| x / n).sum::<f64>());
         Self::checked(result)
     }
 
-    pub fn min(&self) -> f64 { self.data.values().iter().copied().fold(f64::INFINITY, f64::min) }
-    pub fn max(&self) -> f64 { self.data.values().iter().copied().fold(f64::NEG_INFINITY, f64::max) }
+    pub fn min(&self) -> f64 {
+        self.data.values().iter().copied().fold(f64::INFINITY, f64::min)
+    }
+    pub fn max(&self) -> f64 {
+        self.data.values().iter().copied().fold(f64::NEG_INFINITY, f64::max)
+    }
 
     pub fn min_axis(&self, axis: usize) -> Result<Self> {
-        if axis >= self.rank() { return Err(TensorError::Index); }
+        if axis >= self.rank() {
+            return Err(TensorError::Index);
+        }
         Self::checked(self.view().map_axis(Axis(axis), |lane| lane.iter().copied().fold(f64::INFINITY, f64::min)))
     }
 
     pub fn max_axis(&self, axis: usize) -> Result<Self> {
-        if axis >= self.rank() { return Err(TensorError::Index); }
+        if axis >= self.rank() {
+            return Err(TensorError::Index);
+        }
         Self::checked(self.view().map_axis(Axis(axis), |lane| lane.iter().copied().fold(f64::NEG_INFINITY, f64::max)))
     }
 
     /// A read-only borrowed view for callers that can operate without copying.
     pub fn view(&self) -> ndarray::ArrayViewD<'_, f64> {
         // TensorBuffer validates rank, dimensions, element count and contiguous row-major layout.
-        ndarray::ArrayViewD::from_shape(ndarray::IxDyn(self.shape()),self.data.values())
-            .expect("validated contiguous TensorBuffer")
+        ndarray::ArrayViewD::from_shape(ndarray::IxDyn(self.shape()), self.data.values()).expect("validated contiguous TensorBuffer")
     }
 
     /// Read a logical contiguous row-major interval when an array has standard layout.
-    pub fn contiguous_values(&self) -> Option<&[f64]> { Some(self.data.values()) }
+    pub fn contiguous_values(&self) -> Option<&[f64]> {
+        Some(self.data.values())
+    }
 
     /// Build a tensor by gathering coordinates in the supplied order.
     /// Unlike slicing this returns a rank-one tensor.

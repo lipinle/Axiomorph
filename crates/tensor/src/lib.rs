@@ -5,15 +5,15 @@
 mod contraction;
 mod einsum;
 mod linalg;
-mod shape;
 mod operations;
+mod shape;
 mod tensor;
 
-pub use shape::{MAX_ELEMENTS, MAX_RANK, MAX_CONTRACTION_WORK};
-pub use tensor::{BinaryOp, Tensor};
-pub use operations::UnaryOp;
 pub use einsum::{einsum, einsum_many};
-pub use linalg::{SvdFactors, QrFactors};
+pub use linalg::{QrFactors, SvdFactors};
+pub use operations::UnaryOp;
+pub use shape::{MAX_CONTRACTION_WORK, MAX_ELEMENTS, MAX_RANK};
+pub use tensor::{BinaryOp, Tensor};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum TensorError {

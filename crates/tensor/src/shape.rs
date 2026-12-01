@@ -13,9 +13,7 @@ pub(crate) fn size(shape: &[usize]) -> Result<usize> {
     if shape.contains(&0) {
         return Err(TensorError::Shape("zero-length axes are not supported in the MVP".into()));
     }
-    shape.iter().try_fold(1_usize, |n, &d| {
-        n.checked_mul(d).filter(|&x| x <= MAX_ELEMENTS).ok_or(TensorError::Budget)
-    })
+    shape.iter().try_fold(1_usize, |n, &d| n.checked_mul(d).filter(|&x| x <= MAX_ELEMENTS).ok_or(TensorError::Budget))
 }
 
 pub(crate) fn axes(rank: usize, axes: &[usize]) -> Result<()> {
