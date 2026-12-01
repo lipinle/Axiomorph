@@ -168,12 +168,12 @@ pub(super) fn explorer(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &m
     let names: Vec<_> = doc.wb.sheets.iter().map(|s| s.name.clone()).collect();
     sheet_choice(ui, d, "sheet", "Worksheet", &names);
     edit_field(ui, d, "cell", "Tensor cell");
-    if let Some(active) = app.session.active().filter(|x| Some(x.uid) == doc_uid(d)) {
-        if ui.button("Use current selection").clicked() {
-            set(d, "cell", json!(active.selection.active.a1()));
-            if let Some(sh) = active.wb.active() {
-                set(d, "sheet", json!(sh.name));
-            }
+    if let Some(active) = app.session.active().filter(|x| Some(x.uid) == doc_uid(d))
+        && ui.button("Use current selection").clicked()
+    {
+        set(d, "cell", json!(active.selection.active.a1()));
+        if let Some(sh) = active.wb.active() {
+            set(d, "sheet", json!(sh.name));
         }
     }
     let Some((key, t)) = selected_tensor(app, d) else {

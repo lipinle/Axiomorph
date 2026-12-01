@@ -1,6 +1,7 @@
 name: Axiomorph - Batch Validation
 
 # One explicit validation push or manual dispatch; ordinary development pushes do not run the batch.
+# Phase 9 closure: validate the final lint and formatting corrections together.
 on:
   push:
     branches: [scientific-scope]
