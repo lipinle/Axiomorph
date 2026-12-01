@@ -114,7 +114,11 @@ fn picture_file_pickers_preserve_placement_and_isolate_canceled_results() {
 fn pictures_fit_current_geometry_and_selection_cannot_erase_them() {
     let mut h = harness(Default::default());
     h.state_mut()
-        .session.execute_legacy_fixture("insert.picture", json!({"base64": gridcraft_engine::io::base64_encode(&png()), "placement": "cell", "alt": "Three stripes"}))
+        .session
+        .execute_legacy_fixture(
+            "insert.picture",
+            json!({"base64": gridcraft_engine::io::base64_encode(&png()), "placement": "cell", "alt": "Three stripes"}),
+        )
         .unwrap();
     h.state_mut().run("home.rowHeight", json!({"height": 100})).unwrap();
     h.state_mut().run("home.columnWidth", json!({"width": 150})).unwrap();

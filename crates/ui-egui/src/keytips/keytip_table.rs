@@ -190,15 +190,8 @@ mod tests {
     #[test]
     fn tab_letters_exist_for_standard_tabs() {
         assert_eq!(tab_sequence("Draw"), None);
-        for (tab, letter) in [
-            ("Home", "H"),
-            ("Insert", "N"),
-            ("Page Layout", "P"),
-            ("Formulas", "M"),
-            ("Data", "A"),
-            ("Review", "R"),
-            ("View", "W"),
-        ] {
+        for (tab, letter) in [("Home", "H"), ("Insert", "N"), ("Page Layout", "P"), ("Formulas", "M"), ("Data", "A"), ("Review", "R"), ("View", "W")]
+        {
             assert_eq!(tab_sequence(tab), Some(letter), "tab {tab}");
         }
         assert_eq!(tab_sequence("Automate"), None);
@@ -206,7 +199,10 @@ mod tests {
 
     #[test]
     fn retired_office_sequences_are_absent() {
-        for seq in ["JI", "HFIF", "NBU", "NCB", "NFPF", "NM1T", "NNS", "NPB", "NPF", "NPI", "NPO", "NSB", "NSH", "NSL", "NW", "PGB", "PTC", "PTE", "PTF", "PTHB", "AF1C", "AF1P", "AFF", "RS", "WMV", "WMR"] {
+        for seq in [
+            "JI", "HFIF", "NBU", "NCB", "NFPF", "NM1T", "NNS", "NPB", "NPF", "NPI", "NPO", "NSB", "NSH", "NSL", "NW", "PGB", "PTC", "PTE", "PTF",
+            "PTHB", "AF1C", "AF1P", "AFF", "RS", "WMV", "WMR",
+        ] {
             assert_eq!(lookup(seq), None, "{seq}");
         }
     }

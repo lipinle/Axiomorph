@@ -36,7 +36,10 @@ fn each_workbook_shows_its_own_picture() {
     let (green, red) = (png([24, 150, 110, 255]), png([200, 40, 40, 255]));
     assert_eq!(green.len(), red.len());
     let mut h = harness();
-    h.state_mut().session.execute_legacy_fixture("insert.picture", json!({"base64": gridcraft_engine::io::base64_encode(&green), "at": "B2"})).unwrap();
+    h.state_mut()
+        .session
+        .execute_legacy_fixture("insert.picture", json!({"base64": gridcraft_engine::io::base64_encode(&green), "at": "B2"}))
+        .unwrap();
     h.run_steps(4);
     let first = picture_textures(&h);
     assert_eq!(first.len(), 1, "the picture is painted");

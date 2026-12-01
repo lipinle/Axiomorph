@@ -94,9 +94,9 @@ fn dimensions(v: &Value) -> R<Vec<usize>> {
     Ok(d)
 }
 
-fn encode(t:&Tensor,c:&mut dyn Ctx)->R<Value> {
-    let n=checked_shape(t.shape())?;
-    charge(c,(n as u64)*2)?;
+fn encode(t: &Tensor, c: &mut dyn Ctx) -> R<Value> {
+    let n = checked_shape(t.shape())?;
+    charge(c, (n as u64) * 2)?;
     Ok(Value::from(c.tensor_put(t.buffer())?))
 }
 
@@ -111,7 +111,7 @@ fn decode(s: &str) -> R<Tensor> {
         return Err(CellError::Value);
     }
     let mut v = Vec::with_capacity(n);
-    for chunk in data.as_bytes().chunks_exact(16) {
+    for chunk in data.as_bytes().as_chunks::<16>().0 {
         let hex = std::str::from_utf8(chunk).map_err(|_| CellError::Value)?;
         let bits = u64::from_str_radix(hex, 16).map_err(|_| CellError::Value)?;
         v.push(f64::from_bits(bits));

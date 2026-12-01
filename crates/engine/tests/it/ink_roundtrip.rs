@@ -58,10 +58,16 @@ fn assert_ink(actual: &Shape, expected: &Shape) {
 fn ink_geometry_and_style_survive_two_saves_and_a_cell_edit() {
     let mut session = workbook();
     session
-        .execute_legacy_fixture("draw.stroke", json!({"points": [[130.5, 45.25], [172.5, 86.25], [151.5, 112.25], [215.5, 59.25]], "color": "#A12BCD", "width": 3}))
+        .execute_legacy_fixture(
+            "draw.stroke",
+            json!({"points": [[130.5, 45.25], [172.5, 86.25], [151.5, 112.25], [215.5, 59.25]], "color": "#A12BCD", "width": 3}),
+        )
         .unwrap();
     session
-        .execute_legacy_fixture("draw.stroke", json!({"points": [[300, 180], [360, 180], [360, 230], [300, 230], [300, 180]], "color": "#16843B", "width": 7}))
+        .execute_legacy_fixture(
+            "draw.stroke",
+            json!({"points": [[300, 180], [360, 180], [360, 230], [300, 230], [300, 180]], "color": "#16843B", "width": 7}),
+        )
         .unwrap();
     let expected = shapes(&session).to_vec();
     assert_eq!(expected.len(), 2);
