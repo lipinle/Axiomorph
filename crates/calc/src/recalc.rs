@@ -332,6 +332,11 @@ impl Calc {
         self.recalc_all_until(wb, &|| false);
     }
 
+    /// Preserve deterministic calculation state without copying the dependency graph.
+    pub fn snapshot_seed(&self) -> Self {
+        Self { rng: self.rng, fixed_now: self.fixed_now, ..Self::default() }
+    }
+
     /// Recalculate a private copy without altering the source workbook or its calculation state.
     /// Cancellation is cooperative: a single expensive formula may finish before it is observed.
     /// A cancelled pass never returns its partially calculated workbook or graph.
@@ -341,7 +346,7 @@ impl Calc {
         }
         let mut wb = source.clone();
         // A full pass rebuilds the graph, so do not duplicate the existing dependency index.
-        let mut calc = Self { rng: self.rng, fixed_now: self.fixed_now, ..Self::default() };
+        let mut calc = self.snapshot_seed();
         if calc.recalc_all_until(&mut wb, cancelled) && !cancelled() {
             Some((calc, wb))
         } else {
