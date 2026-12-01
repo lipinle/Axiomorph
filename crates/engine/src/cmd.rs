@@ -1063,7 +1063,18 @@ mod scientific_scope_tests {
         s.new_workbook();
         let before = s.doc().unwrap().wb.clone();
         let journal_len = s.journal.len();
-        for id in ["macro.save", "macro.run", "macro.check", "macro.record", "macro.debug", "automate.recordActions", "control.press", "insert.picture", "draw.stroke", "data.flashFill"] {
+        for id in [
+            "macro.save",
+            "macro.run",
+            "macro.check",
+            "macro.record",
+            "macro.debug",
+            "automate.recordActions",
+            "control.press",
+            "insert.picture",
+            "draw.stroke",
+            "data.flashFill",
+        ] {
             assert!(matches!(s.execute(id, serde_json::json!({})), Err(EngineError::UnknownCommand(_))), "{id}");
             assert!(std::sync::Arc::ptr_eq(&before, &s.doc().unwrap().wb), "{id}");
             assert_eq!(s.journal.len(), journal_len, "{id}");

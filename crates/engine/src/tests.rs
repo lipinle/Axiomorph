@@ -696,8 +696,11 @@ fn word_art_inserts_with_defaults_and_undoes() {
     assert_eq!(shape.text, crate::cmd::wordart::DEFAULT_TEXT);
     assert!(shape.anchor.width > 8.0 && shape.format.text_color.is_some());
     // Named style plus overrides; restyle and edit the text through wordArt.set.
-    s.execute_legacy_fixture("insert.wordArt", json!({"style": "ember", "text": "Q3", "fontSize": 60, "shadow": false, "outline": "#112233", "outlineWidth": 3}))
-        .unwrap();
+    s.execute_legacy_fixture(
+        "insert.wordArt",
+        json!({"style": "ember", "text": "Q3", "fontSize": 60, "shadow": false, "outline": "#112233", "outlineWidth": 3}),
+    )
+    .unwrap();
     let ember = s.doc().unwrap().wb.active().unwrap().shapes[1].clone();
     assert_eq!(ember.format.font_size, Some(60.0));
     assert_eq!((ember.format.text_shadow, ember.format.text_outline.map(|o| o.1)), (None, Some(3.0)));
@@ -4727,8 +4730,11 @@ fn original_cell_picture() -> Vec<u8> {
 }
 
 fn insert_cell_picture(s: &mut Session, at: &str, alt: &str) {
-    s.execute_legacy_fixture("insert.picture", json!({"placement": "cell", "at": at, "base64": crate::io::base64_encode(&original_cell_picture()), "alt": alt}))
-        .unwrap();
+    s.execute_legacy_fixture(
+        "insert.picture",
+        json!({"placement": "cell", "at": at, "base64": crate::io::base64_encode(&original_cell_picture()), "alt": alt}),
+    )
+    .unwrap();
 }
 
 fn cell_picture(s: &Session, at: &str) -> Option<std::sync::Arc<gridcraft_model::CellPicture>> {
@@ -4741,7 +4747,9 @@ fn cell_picture_insert_validates_content_preserves_style_and_replaces_with_undo(
     s.execute("cell.set", json!({"cell": "B2", "input": "old"})).unwrap();
     s.execute("home.bold", json!({"range": "B2"})).unwrap();
     for bytes in [b"not an image".as_slice(), b"GIF89a", &original_cell_picture()[..24]] {
-        assert!(s.execute_legacy_fixture("insert.picture", json!({"placement": "cell", "at": "B2", "base64": crate::io::base64_encode(bytes)})).is_err());
+        assert!(
+            s.execute_legacy_fixture("insert.picture", json!({"placement": "cell", "at": "B2", "base64": crate::io::base64_encode(bytes)})).is_err()
+        );
         assert_eq!(v(&s, "B2"), Value::from("old"));
     }
     insert_cell_picture(&mut s, "B2", "Original picture");
@@ -4765,8 +4773,11 @@ fn cell_picture_insert_validates_content_preserves_style_and_replaces_with_undo(
     image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(2, 1, image::Rgb([60, 80, 100])))
         .write_to(&mut std::io::Cursor::new(&mut jpeg), image::ImageFormat::Jpeg)
         .unwrap();
-    s.execute_legacy_fixture("insert.picture", json!({"placement": "cell", "at": "D2", "base64": crate::io::base64_encode(&jpeg), "mime": "wrong/client-mime"}))
-        .unwrap();
+    s.execute_legacy_fixture(
+        "insert.picture",
+        json!({"placement": "cell", "at": "D2", "base64": crate::io::base64_encode(&jpeg), "mime": "wrong/client-mime"}),
+    )
+    .unwrap();
     assert_eq!(cell_picture(&s, "D2").unwrap().mime, "image/jpeg");
 }
 

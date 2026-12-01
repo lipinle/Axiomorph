@@ -173,7 +173,10 @@ fn format_and_assign() {
     s.execute_legacy_fixture("control.assign", json!({"id": b, "command": "home.bold", "params": {"range": "A1"}})).unwrap();
     assert!(matches!(control(&s, b).action, Some(ControlAction::Command { ref id, .. }) if id == "home.bold"));
     assert!(err(s.execute_legacy_fixture("control.assign", json!({"id": b, "command": "file.saveAs"}))).contains("can't run file.saveAs"));
-    assert!(err(s.execute_legacy_fixture("control.assign", json!({"id": b, "command": "control.press", "params": {"id": b}}))).contains("can't run control.press"));
+    assert!(
+        err(s.execute_legacy_fixture("control.assign", json!({"id": b, "command": "control.press", "params": {"id": b}})))
+            .contains("can't run control.press")
+    );
     assert!(err(s.execute_legacy_fixture("control.assign", json!({"id": b, "command": "no.such"}))).contains("no command"));
     assert!(err(s.execute_legacy_fixture("control.assign", json!({"id": b, "macro": "Fill", "input": "nonsense!!"}))).contains("`input`"));
     assert!(err(s.execute_legacy_fixture("control.assign", json!({"id": b}))).contains("clear"));
@@ -270,7 +273,9 @@ fn a_command_button_goes_through_the_policy_with_the_documents_trust() {
 #[ignore = "Legacy form-control action execution is intentionally unavailable"]
 fn a_file_commands_approval_question_names_the_file() {
     let mut s = s();
-    let b = id(&s.execute_legacy_fixture("insert.button", json!({"command": "file.exportCsv", "params": {"path": "/tmp/reports/q3 totals.csv"}})).unwrap());
+    let b = id(&s
+        .execute_legacy_fixture("insert.button", json!({"command": "file.exportCsv", "params": {"path": "/tmp/reports/q3 totals.csv"}}))
+        .unwrap());
     match s.execute("control.press", json!({"id": b})) {
         Err(EngineError::Approve(q)) => assert!(q.contains("writes a file (/tmp/reports/q3 totals.csv)"), "{q}"),
         other => panic!("expected a question, got {other:?}"),
@@ -402,7 +407,8 @@ fn a_kept_button_action_comes_back_only_on_the_same_button() {
     use crate::cmd::controls::{load_action_names, with_action_names};
     let mut s = s();
     s.execute_legacy_fixture("macro.save", json!({"name": "Mark", "steps": [{"command": "cell.set", "params": {"cell": "Input.cell(1,1)", "input": "m"}}], "inputs": [{"name": "Input", "kind": "range"}]})).unwrap();
-    s.execute_legacy_fixture("insert.button", json!({"at": "D2", "text": "Run", "command": "cell.set", "params": {"cell": "A9", "input": "cmd"}})).unwrap();
+    s.execute_legacy_fixture("insert.button", json!({"at": "D2", "text": "Run", "command": "cell.set", "params": {"cell": "A9", "input": "cmd"}}))
+        .unwrap();
     s.execute_legacy_fixture("insert.button", json!({"at": "D6", "text": "Other"})).unwrap();
     s.execute_legacy_fixture("insert.button", json!({"at": "D9", "text": "Fixed", "macro": "Mark", "input": "F1:G2"})).unwrap();
     let wb = (*s.doc().unwrap().wb).clone();
@@ -458,7 +464,8 @@ fn a_kept_action_without_the_buttons_name_or_anchor_is_dropped() {
     use crate::cmd::controls::{ACTIONS_KEY, load_action_names, with_action_names};
     use crate::cmd::stash;
     let mut s = s();
-    s.execute_legacy_fixture("insert.button", json!({"at": "D2", "text": "Run", "command": "cell.set", "params": {"cell": "A9", "input": "cmd"}})).unwrap();
+    s.execute_legacy_fixture("insert.button", json!({"at": "D2", "text": "Run", "command": "cell.set", "params": {"cell": "A9", "input": "cmd"}}))
+        .unwrap();
     let stored = with_action_names(&s.doc().unwrap().wb).unwrap().unwrap();
     let items = stash::get_json(&stored, ACTIONS_KEY).unwrap();
     assert!(items[0]["name"].is_string() && items[0]["at"].is_string(), "the writer stores both keys: {items}");
@@ -496,7 +503,8 @@ fn a_kept_action_without_the_buttons_name_or_anchor_is_dropped() {
 fn a_fixed_input_for_a_macro_without_inputs_is_refused_when_assigned() {
     use crate::cmd::controls::{load_action_names, with_action_names};
     let mut s = s();
-    s.execute_legacy_fixture("macro.save", json!({"name": "Fill", "steps": [{"command": "cell.set", "params": {"cell": "A1", "input": "x"}}]})).unwrap();
+    s.execute_legacy_fixture("macro.save", json!({"name": "Fill", "steps": [{"command": "cell.set", "params": {"cell": "A1", "input": "x"}}]}))
+        .unwrap();
     s.execute_legacy_fixture("macro.save", json!({"name": "Mark", "steps": [{"command": "cell.set", "params": {"cell": "Input.cell(1,1)", "input": "m"}}], "inputs": [{"name": "Input", "kind": "range"}]})).unwrap();
     let want = "macro 'Fill' takes no inputs";
     assert!(err(s.execute_legacy_fixture("insert.button", json!({"at": "B2", "macro": "Fill", "input": "C2:D4"}))).contains(want));
@@ -599,8 +607,10 @@ fn a_macro_assignment_removed_in_another_application_stays_removed() {
 #[test]
 fn a_macro_assigned_in_another_application_replaces_a_stored_command() {
     let mut s = s();
-    s.execute_legacy_fixture("macro.save", json!({"name": "Mark", "steps": [{"command": "cell.set", "params": {"cell": "A1", "input": "m"}}]})).unwrap();
-    s.execute_legacy_fixture("insert.button", json!({"at": "D2", "text": "Run", "command": "cell.set", "params": {"cell": "A9", "input": "cmd"}})).unwrap();
+    s.execute_legacy_fixture("macro.save", json!({"name": "Mark", "steps": [{"command": "cell.set", "params": {"cell": "A1", "input": "m"}}]}))
+        .unwrap();
+    s.execute_legacy_fixture("insert.button", json!({"at": "D2", "text": "Run", "command": "cell.set", "params": {"cell": "A9", "input": "cmd"}}))
+        .unwrap();
     let bytes = saved_xlsx(&mut s);
     let (pr, data) = ("<controlPr", "<x:ClientData ObjectType=\"Button\">");
     let mut edited = Vec::new();
@@ -625,7 +635,11 @@ fn every_kind_and_action_survives_xlsx() {
     s.execute_legacy_fixture("insert.spinButton", json!({"at": "D6", "link": "B2", "max": 9, "value": 4})).unwrap();
     s.execute_legacy_fixture("insert.button", json!({"at": "D9", "text": "Plain", "macro": "Mark"})).unwrap();
     s.execute_legacy_fixture("insert.button", json!({"at": "D11", "text": "Fixed", "macro": "Mark", "input": "F1:G2", "output": "H1"})).unwrap();
-    s.execute_legacy_fixture("insert.button", json!({"at": "D13", "text": "Command", "command": "cell.set", "params": {"cell": "A9", "input": "cmd"}})).unwrap();
+    s.execute_legacy_fixture(
+        "insert.button",
+        json!({"at": "D13", "text": "Command", "command": "cell.set", "params": {"cell": "A9", "input": "cmd"}}),
+    )
+    .unwrap();
     s.execute("review.newNote", json!({"cell": "A1", "text": "a note"})).unwrap();
     let before: Vec<Json> = s
         .execute("control.list", json!({}))
@@ -688,7 +702,8 @@ fn a_denied_command_is_refused_when_assigned_and_when_a_file_brings_it_in() {
         ("control.press", json!({"id": 1})),
     ];
     let mut s = s();
-    s.execute_legacy_fixture("macro.save", json!({"name": "Mark", "steps": [{"command": "cell.set", "params": {"cell": "A1", "input": "m"}}]})).unwrap();
+    s.execute_legacy_fixture("macro.save", json!({"name": "Mark", "steps": [{"command": "cell.set", "params": {"cell": "A1", "input": "m"}}]}))
+        .unwrap();
     // Neither Insert › Button nor Assign Action takes one.
     let b = id(&s.execute_legacy_fixture("insert.button", json!({"at": "B2", "text": "Run"})).unwrap());
     for (cmd, params) in &denied {
@@ -762,8 +777,11 @@ fn a_formula_in_the_linked_cell_survives_a_write_of_the_value_it_shows() {
     assert!(formula(&s), "the formula stays");
     assert_eq!(v(&s, "B1"), Value::Number(20.0));
     // The dialog's OK: every number sent back, the value unchanged, a new name.
-    s.execute_legacy_fixture("control.format", json!({"id": c, "name": "Speed", "value": 20, "min": 0, "max": 100, "step": 1, "page": 10, "locked": false}))
-        .unwrap();
+    s.execute_legacy_fixture(
+        "control.format",
+        json!({"id": c, "name": "Speed", "value": 20, "min": 0, "max": 100, "step": 1, "page": 10, "locked": false}),
+    )
+    .unwrap();
     assert!(formula(&s), "a rename keeps the formula");
     // Editing A1 moves the control through the formula (15 * 2 = 30); OK with that value keeps it.
     s.execute("cell.set", json!({"cell": "A1", "input": "15"})).unwrap();
