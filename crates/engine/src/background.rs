@@ -124,7 +124,8 @@ impl BackgroundCalculation {
                     match rayon::ThreadPoolBuilder::new().num_threads(1).build() {
                         Ok(pool) => match pool.install(|| seed.recalc_snapshot(&worker_source, &stopped)) {
                             Some(result) if !stopped() => WorkerResult::Complete(Box::new(result)),
-                            _ => WorkerResult::Cancelled,
+                            _ if stopped() => WorkerResult::Cancelled,
+                            _ => WorkerResult::Refused,
                         },
                         Err(_) => WorkerResult::Failed,
                     }
