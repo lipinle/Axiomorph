@@ -75,14 +75,16 @@ pub(crate) mod lookup;
 pub(crate) mod math;
 pub(crate) mod special;
 pub(crate) mod stat;
-pub(crate) mod text;
-pub(crate) mod util;
 #[cfg(not(target_arch = "wasm32"))]
 mod tensor;
+pub(crate) mod text;
+pub(crate) mod util;
 
 /// Validate a provisional tensor envelope without evaluating a formula or accessing files.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn valid_tensor_payload(text: &str) -> bool { tensor::valid_payload(text) }
+pub fn valid_tensor_payload(text: &str) -> bool {
+    tensor::valid_payload(text)
+}
 
 pub use ets::Timeline;
 pub use stat::{aggregate_values, aggregate_values_k};
@@ -128,9 +130,15 @@ pub trait Ctx {
         false
     }
     /// Charge bounded expensive tensor calls against the host's evaluation budget.
-    fn spend_tensor_work(&mut self, _units: u64) -> bool { !self.exhausted() }
-    fn tensor_get(&self, _key: &str) -> Option<std::sync::Arc<gridcraft_core::TensorBuffer>> { None }
-    fn tensor_put(&mut self, _data: std::sync::Arc<gridcraft_core::TensorBuffer>) -> Result<String, CellError> { Err(CellError::Calc) }
+    fn spend_tensor_work(&mut self, _units: u64) -> bool {
+        !self.exhausted()
+    }
+    fn tensor_get(&self, _key: &str) -> Option<std::sync::Arc<gridcraft_core::TensorBuffer>> {
+        None
+    }
+    fn tensor_put(&mut self, _data: std::sync::Arc<gridcraft_core::TensorBuffer>) -> Result<String, CellError> {
+        Err(CellError::Calc)
+    }
     /// For GROUPBY/PIVOTBY: whether their function argument is a LAMBDA (its value is then not used).
     fn has_lambda(&self) -> bool {
         false

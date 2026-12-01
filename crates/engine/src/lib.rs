@@ -21,13 +21,13 @@ pub mod outline;
 pub mod paper;
 pub mod pivot;
 pub mod pivot_calc;
-#[cfg(not(target_arch = "wasm32"))]
-mod tensor_workspace;
 pub mod recent;
 pub mod record;
 pub mod sample;
 pub mod selection;
 pub mod tables;
+#[cfg(not(target_arch = "wasm32"))]
+mod tensor_workspace;
 pub mod windows;
 
 use std::sync::Arc;
