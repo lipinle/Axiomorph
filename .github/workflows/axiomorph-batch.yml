@@ -17,17 +17,13 @@ on:
         description: "Run release CPU tensor benchmarks (single-thread and default Rayon)"
         type: boolean
         default: false
-      style_checks:
-        description: "Also run rustfmt and Clippy (final cleanup gate)"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 concurrency:
   group: axiomorph-batch-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   linux:
@@ -66,10 +62,10 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: xvfb-run -a cargo test --locked --no-fail-fast
       - name: Check formatting
-        if: ${{ !cancelled() && inputs.style_checks }}
+        if: ${{ !cancelled() }}
         run: cargo fmt --all -- --check
       - name: Check Clippy
-        if: ${{ !cancelled() && inputs.style_checks }}
+        if: ${{ !cancelled() }}
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Compile optimized Linux binaries
         if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.release_build }}

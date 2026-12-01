@@ -90,5 +90,5 @@ Paths and conventions:
 - Accumulate independent functional changes on the development branch. Do not dispatch GitHub Actions after every edit or commit.
 - Prefer local focused checks when a build environment is available. Keep correctness, security, numerical accuracy, and data preservation non-negotiable.
 - Run the manual Axiomorph Batch Validation workflow once after a substantial batch, using the selected development branch. Collect all actionable failures before preparing a consolidated fix batch.
-- Defer nonessential formatting, cosmetic refactors, and readability-only cleanup until the final validation pass. Enable style checks and optimized build at the release gate; never call unchecked code verified.
+- Every Batch Validation run MUST include `cargo fmt --all -- --check` and `cargo clippy --locked --all-targets -- -D warnings` in addition to build and regression tests. These checks are mandatory, not optional release-only gates; collect their failures in the same batch. Defer nonessential cosmetic refactors to the consolidated fix batch. Never call unchecked code verified.
 - Do not merge or distribute unverified builds. Avoid upstream release workflows and unnecessary platform jobs during Linux-first development.

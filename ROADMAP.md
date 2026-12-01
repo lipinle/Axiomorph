@@ -65,4 +65,6 @@ Shared TensorBuffer between core/workbook/ndarray, cheap shape-only views, cache
 
 ### Phase 8 — Consolidated validation
 
-Prepared the Linux validation batch for the scientific-scope branch: dependency resolution, standalone tensor regression tests, native workspace build, workspace regression tests, and release-mode CPU/memory benchmarks. Formatting and Clippy remain optional; the explicit validation marker requests one run without opening a pull request. Results and lockfile review remain pending. No successful build or benchmark is claimed.
+Prepared the Linux validation batch for the scientific-scope branch: dependency resolution, standalone tensor regression tests, native workspace build, workspace regression tests, and release-mode CPU/memory benchmarks. Rustfmt and Clippy are now mandatory in every batch; the explicit validation marker requests one run without opening a pull request. Results and lockfile review remain pending. No successful build or benchmark is claimed.
+
+**Maintainer validation rule:** Every Batch Validation includes Build, regression tests, Rustfmt (`cargo fmt --all -- --check`) and strict Clippy (`cargo clippy --locked --all-targets -- -D warnings`). Run them together, not on each development commit. Fix findings in consolidated batches. On scientific-scope, the explicit validation marker also requests CPU benchmarks and supersedes an older run on that branch if one is still active.
