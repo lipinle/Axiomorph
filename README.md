@@ -46,3 +46,5 @@ The scientific-scope branch removes office-oriented ribbon tools and their regis
 ## Tensor engine (experimental)
 
 See [crates/tensor](crates/tensor/README.md) for the ndarray + faer + Rayon backend and its current limitations. This standalone API is not yet connected to workbook formulas or the GUI. Compilation and tests are pending batch validation.
+
+Phase 2 extends the standalone tensor API with unary math, strided indexing, joins and axis reductions. See the tensor README for supported operations and limitations.

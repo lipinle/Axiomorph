@@ -15,3 +15,7 @@ cargo test --manifest-path crates/tensor/Cargo.toml
 ```
 
 Not yet compiled or benchmarked. Formula integration, registry persistence, NPY I/O, full einsum, advanced decompositions, cancellation, workspace links and GUI remain future work.
+
+## Phase 2 additions
+
+Unary math, power/min/max arithmetic, strided slices, axis selection, flatten/transpose, squeeze/expand, concatenate/stack, gather, axis reductions and borrowed read-only views. Invalid domains and oversized outputs return errors. Empty tensors, negative strides, zero-copy shape transformations and cancellation are not supported yet. Seven additional regression tests are included; none have run yet.

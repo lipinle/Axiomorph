@@ -4,10 +4,12 @@
 
 mod contraction;
 mod shape;
+mod operations;
 mod tensor;
 
 pub use shape::{MAX_ELEMENTS, MAX_RANK, MAX_CONTRACTION_WORK};
 pub use tensor::{BinaryOp, Tensor};
+pub use operations::UnaryOp;
 pub use contraction::einsum;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

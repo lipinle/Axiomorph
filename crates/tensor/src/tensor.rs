@@ -6,7 +6,7 @@ use crate::{Result, TensorError, shape};
 const PAR_THRESHOLD: usize = 32_768;
 
 #[derive(Debug, Clone, Copy)]
-pub enum BinaryOp { Add, Subtract, Multiply, Divide }
+pub enum BinaryOp { Add, Subtract, Multiply, Divide, Power, Minimum, Maximum }
 
 impl BinaryOp {
     fn apply(self, a: f64, b: f64) -> f64 {
@@ -15,6 +15,9 @@ impl BinaryOp {
             Self::Subtract => a - b,
             Self::Multiply => a * b,
             Self::Divide => a / b,
+            Self::Power => a.powf(b),
+            Self::Minimum => a.min(b),
+            Self::Maximum => a.max(b),
         }
     }
 }
@@ -131,7 +134,11 @@ impl Tensor {
         Self::checked(self.data.sum_axis(Axis(axis)))
     }
 
-    pub fn mean(&self) -> Result<f64> { Ok(self.sum()? / self.len() as f64) }
+    pub fn mean(&self) -> Result<f64> {
+        let n = self.len() as f64;
+        let value = self.data.iter().map(|x| x / n).sum::<f64>();
+        if value.is_finite() { Ok(value) } else { Err(TensorError::NonFinite) }
+    }
 
     pub fn matmul(&self, other: &Self) -> Result<Self> {
         if self.rank() != 2 || other.rank() != 2 { return Err(TensorError::Mismatch); }

@@ -34,3 +34,7 @@ Initial branding and documentation cleanup. Runtime identity, remaining UI strin
 - Initial standalone dense f64 engine added under `crates/tensor`: ndarray storage and broadcasting, Rayon parallel elementwise operations, faer-backed general axis contraction and limited explicit einsum.
 - Added shape, finite-value and operation-budget checks plus regression tests. Build and test results pending the consolidated validation run.
 - Next: review dependency resolution and lockfile, connect tensor handles and names to formula evaluation, add storage/persistence, extend linear algebra and einsum, then integrate the three-file workspace and explorer.
+
+### Phase 2 — Tensor operations
+
+Implemented expanded arithmetic, unary math, shape transforms, strided slicing, joins, reductions and shape preflight. Added seven regression tests. Source implementation complete for the initial nonempty dense f64 API; compilation and numerical verification remain pending manual batch validation.
