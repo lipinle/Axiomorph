@@ -87,6 +87,9 @@ pub(super) struct PassHost<'a> {
     /// result is laid out (an array spills from the cell, as a formula's does). Each one is in
     /// `pending` until it is laid out, so a formula that reads it first gets its new value.
     python: HashMap<Key, Value>,
+    // Only snapshot jobs charge a cumulative estimate of retained calculation results.
+    pub(super) remaining_output_bytes: Option<usize>,
+    pub(super) budget_exhausted: bool,
 }
 
 impl<'a> PassHost<'a> {
@@ -126,6 +129,8 @@ impl<'a> PassHost<'a> {
             out_of_stack: false,
             sums: HashMap::default(),
             python: HashMap::default(),
+            remaining_output_bytes: None,
+            budget_exhausted: false,
         }
     }
 
@@ -238,6 +243,24 @@ fn stored_spill_in<'s>(sheet: &'s gridcraft_model::Sheet, range: RangeRef, f: &m
 }
 
 impl PassHost<'_> {
+    fn charge_output(&mut self, value: &Value) -> bool {
+        let Some(remaining) = &mut self.remaining_output_bytes else { return true };
+        // Include headroom for each spill entry and its map allocation. This is a
+        // retained-output guard, not a process RSS or temporary-allocation limit.
+        let bytes = match value {
+            Value::Array(array) => array.data.iter().fold(128usize, |sum, item| {
+                sum.saturating_add(128).saturating_add(item.as_text().map_or(0, str::len))
+            }),
+            value => 128usize.saturating_add(value.as_text().map_or(0, str::len)),
+        };
+        if bytes > *remaining {
+            self.budget_exhausted = true;
+            return false;
+        }
+        *remaining -= bytes;
+        true
+    }
+
     /// Calculates `k` (and the formulas it reads) with bounded stack: when [`Self::compute`] would
     /// go deeper than [`MAX_NESTED`], it suspends what is in progress, the formula it needed is
     /// calculated from here, then the suspended ones again (reading the results kept so far).
@@ -246,6 +269,9 @@ impl PassHost<'_> {
         // next.
         let mut work: Vec<(Key, Vec<Key>)> = vec![(k, Vec::new())];
         while let Some(&(top, _)) = work.last() {
+            if self.budget_exhausted {
+                return;
+            }
             self.compute(top);
             match self.suspend.take() {
                 Some(next) => {
@@ -283,6 +309,9 @@ impl PassHost<'_> {
     }
 
     fn compute(&mut self, k: Key) -> Value {
+        if self.budget_exhausted {
+            return Value::Error(CellError::Num);
+        }
         if let Some(v) = self.results.get(&k) {
             let v = v.clone();
             if self.iterate && self.tainted.contains(&k) {
@@ -379,6 +408,9 @@ impl PassHost<'_> {
         // A blank cell shows as 0 in a formula's result, inside an array as well (`=A1:A3`,
         // FILTER or SORT of a range with blanks). GROUPBY and PIVOTBY lay out blank cells
         // of their own, which stay blank.
+        if !self.charge_output(&v) {
+            return Value::Error(CellError::Num);
+        }
         let keep_blanks = matches!(&*expr, Expr::Call(n, _) if matches!(n.as_str(), "GROUPBY" | "PIVOTBY"));
         let v = match v {
             Value::Array(a) => {
@@ -437,6 +469,9 @@ impl PassHost<'_> {
     /// blocked, malformed or larger than [`gridcraft_model::python::MAX_RESULT_CELLS`] (only a
     /// crafted file holds one), which shows `#SPILL!`.
     fn python_result(&mut self, k: Key, result: Value) -> Value {
+        if !self.charge_output(&result) {
+            return Value::Error(CellError::Num);
+        }
         self.pending.remove(&k);
         let v = match result {
             Value::Array(a) => {
@@ -494,13 +529,13 @@ impl PassHost<'_> {
     /// again in the same order, each pass starting from the last one's values and reading what it
     /// has already produced (Gauss-Seidel), until no formula on a loop changes by `max_change` or
     /// more, or after `max_iterations` passes in all. Returns the number of passes.
-    pub(super) fn iterate_loops(&mut self, order: &[Key], max_iterations: u32, max_change: f64) -> u32 {
+    pub(super) fn iterate_loops(&mut self, order: &[Key], max_iterations: u32, max_change: f64, cancelled: &impl Fn() -> bool) -> u32 {
         let again: Vec<Key> = order.iter().copied().filter(|k| self.tainted.contains(k)).collect();
         let set: HashSet<Key> = again.iter().copied().collect();
         // Bounds the work whatever Maximum Iterations says.
         let max_passes = u32::try_from(MAX_ITERATION_WORK / again.len().max(1)).unwrap_or(u32::MAX).max(1);
         let mut passes = 1u32;
-        while passes < max_iterations.min(max_passes) && !self.converged(max_change) {
+        while passes < max_iterations.min(max_passes) && !self.converged(max_change) && !cancelled() && !self.budget_exhausted {
             self.prev = again.iter().filter_map(|k| self.results.remove(k).map(|v| (*k, v))).collect();
             self.pending = set.clone();
             let gone: Vec<Key> = self.spills.keys().filter(|a| set.contains(a)).copied().collect();
@@ -509,6 +544,9 @@ impl PassHost<'_> {
                 self.spill_index.remove(a);
             }
             for k in &again {
+                if cancelled() || self.budget_exhausted {
+                    return passes;
+                }
                 self.calculate(*k);
             }
             passes += 1;
