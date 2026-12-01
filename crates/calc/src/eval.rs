@@ -260,9 +260,15 @@ impl Ctx for FnCtx<'_, '_> {
     fn exhausted(&self) -> bool {
         self.ev.exhausted
     }
-    fn spend_tensor_work(&mut self, units: u64) -> bool { self.ev.spend(units) }
-    fn tensor_get(&self, key: &str) -> Option<std::sync::Arc<gridcraft_core::TensorBuffer>> { self.ev.host.workbook().tensors.get(key) }
-    fn tensor_put(&mut self, data: std::sync::Arc<gridcraft_core::TensorBuffer>) -> Result<String, CellError> { self.ev.host.workbook().tensors.insert(data) }
+    fn spend_tensor_work(&mut self, units: u64) -> bool {
+        self.ev.spend(units)
+    }
+    fn tensor_get(&self, key: &str) -> Option<std::sync::Arc<gridcraft_core::TensorBuffer>> {
+        self.ev.host.workbook().tensors.get(key)
+    }
+    fn tensor_put(&mut self, data: std::sync::Arc<gridcraft_core::TensorBuffer>) -> Result<String, CellError> {
+        self.ev.host.workbook().tensors.insert(data)
+    }
     fn has_lambda(&self) -> bool {
         self.lambda.is_some()
     }
