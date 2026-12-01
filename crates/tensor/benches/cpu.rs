@@ -1,17 +1,24 @@
 //! Standalone release benchmark, no timing thresholds or external benchmarking dependency.
 //! Run in fresh processes with RAYON_NUM_THREADS=1 and with the target CPU's thread count.
+#[cfg(not(target_arch = "wasm32"))]
 use axiomorph_tensor::{BinaryOp, Tensor, UnaryOp, einsum_many};
+#[cfg(not(target_arch = "wasm32"))]
 use gridcraft_core::TensorBuffer;
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
 use std::{
     hint::black_box,
     time::{Duration, Instant},
 };
 
+#[cfg(not(target_arch = "wasm32"))]
 fn measure(mut action: impl FnMut(), label: &str, iterations: usize) {
     action();
     let mut samples = Vec::with_capacity(iterations);
     for _ in 0..iterations {
+        // This benchmark is compiled and executed only on native targets.
+        #[allow(clippy::disallowed_methods, reason = "native-only benchmark clock")]
         let start = Instant::now();
         action();
         samples.push(start.elapsed());
@@ -23,6 +30,7 @@ fn measure(mut action: impl FnMut(), label: &str, iterations: usize) {
     println!("{label},{iterations},{:.6},{:.6},{:.6}", median.as_secs_f64() * 1000., best.as_secs_f64() * 1000., mean.as_secs_f64() * 1000.);
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn main() {
     eprintln!("Rayon workers: {}", rayon::current_num_threads());
     println!("operation,iterations,median_ms,best_ms,mean_ms");
@@ -103,3 +111,7 @@ fn main() {
         10,
     );
 }
+
+// Cargo may build all targets for wasm; never read a native clock there.
+#[cfg(target_arch = "wasm32")]
+fn main() {}

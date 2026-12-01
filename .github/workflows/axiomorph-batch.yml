@@ -1,7 +1,9 @@
 name: Axiomorph - Batch Validation
 
 # One explicit validation push or manual dispatch; ordinary development pushes do not run the batch.
-# Phase 9 closure: validate the final lint and formatting corrections together.
+# Selective push markers reuse prior passing checks only when their inputs are unchanged.
+# [validate-phase9-bench] selects benchmark, rustfmt and Clippy; [validate-phase9] selects all.
+# For other scopes, dispatch with an explicit JSON list of required checks.
 on:
   push:
     branches: [scientific-scope]
@@ -9,6 +11,10 @@ on:
       - .github/workflows/axiomorph-batch.yml
   workflow_dispatch:
     inputs:
+      checks:
+        description: "JSON list of checks; select all for release validation"
+        type: string
+        default: '["native-build","tensor-tests","regression","rustfmt","clippy","benchmark"]'
       release_build:
         description: "Also compile optimized Linux binaries"
         type: boolean
@@ -24,20 +30,28 @@ concurrency:
 jobs:
   validate:
     name: ${{ matrix.check }}
-    if: github.repository == 'lipinle/Axiomorph' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-phase9]'))
+    if: github.repository == 'lipinle/Axiomorph' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-phase9]') || contains(github.event.head_commit.message, '[validate-phase9-bench]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     strategy:
       fail-fast: false
       max-parallel: 6
       matrix:
-        check: [native-build, tensor-tests, regression, rustfmt, clippy, benchmark]
+        check: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.checks || contains(github.event.head_commit.message, '[validate-phase9-bench]') && '["rustfmt","clippy","benchmark"]' || '["native-build","tensor-tests","regression","rustfmt","clippy","benchmark"]') }}
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: "0"
       CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
       CRAFT_FONTS_REQUIRED: "1"
     steps:
+      - name: Validate requested check
+        env:
+          CHECK: ${{ matrix.check }}
+        run: |
+          case "$CHECK" in
+            native-build|tensor-tests|regression|rustfmt|clippy|benchmark) ;;
+            *) echo "Unknown validation check: $CHECK" >&2; exit 1 ;;
+          esac
       - name: Check out the selected development revision
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
