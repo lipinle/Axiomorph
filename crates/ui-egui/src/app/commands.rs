@@ -121,6 +121,22 @@ impl SheetApp {
     }
 
     pub fn run_or_alert(&mut self, id: &str, params: Json) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if matches!(id, "formulas.calculateNow" | "formulas.calculateSheet") {
+            // Repeating F9 also cancels a job, even if the status UI is not visible.
+            if self.background_calc.is_running() {
+                self.background_calc.cancel();
+                return;
+            }
+            if let Err(error) = self.settle_drafts() {
+                return self.alert(error);
+            }
+            let command = if id == "formulas.calculateNow" { "formulas.calculateNow" } else { "formulas.calculateSheet" };
+            if let Err(error) = self.background_calc.start(&self.session, command) {
+                self.alert(error);
+            }
+            return;
+        }
         // A menu/shortcut opens the settings first; the Print page's button submits explicitly.
         if id == "file.print" {
             if self.services.print_native.is_some() {
