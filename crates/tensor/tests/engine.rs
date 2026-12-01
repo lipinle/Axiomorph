@@ -1,4 +1,4 @@
-use axiomorph_tensor::{BinaryOp, Tensor, TensorError, einsum, MAX_ELEMENTS};
+use axiomorph_tensor::{BinaryOp, MAX_ELEMENTS, Tensor, TensorError, einsum};
 
 fn t(shape: &[usize], values: &[f64]) -> Tensor {
     Tensor::from_values(shape, values.to_vec()).expect("valid test tensor")
