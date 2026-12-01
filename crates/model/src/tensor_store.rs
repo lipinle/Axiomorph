@@ -162,3 +162,14 @@ mod tests{
         assert!(TensorBuffer::element_count(&[MAX_TENSOR_ELEMENTS,2]).is_err());
     }
 }
+
+#[cfg(test)]
+#[test]
+fn full_engine_capacity_can_be_stored_and_shared(){
+    let s=TensorStore::default();
+    let data=Arc::new(TensorBuffer::new(vec![256,256,128],vec![0.5;MAX_TENSOR_ELEMENTS]).unwrap());
+    let key=s.insert(data.clone()).unwrap();
+    assert_eq!(s.get(&key).unwrap().len(),8_388_608);
+    assert!(Arc::ptr_eq(&s.clone().get(&key).unwrap(),&data));
+    assert_eq!(s.len(),1);
+}

@@ -24,7 +24,7 @@ Unary math, power/min/max arithmetic, strided slices, axis selection, flatten/tr
 
 Faer-backed determinant, LU solve/inverse, thin QR and thin SVD; numerical rank, trace, diagonal and stable norm. General explicit einsum supports one to four operands, repeated labels and batched contractions, with the original faer fast path for simple contractions. Generic path and factorization work have conservative preflight budgets. Pivot checks are heuristic; eigenvalues, sparse/batched decompositions, full NumPy broadcasting semantics and contraction path optimization remain deferred. Six additional regression tests are included. No build or numerical verification has run yet.
 
-## Phase 4: worksheet integration
+## Phase 4: initial worksheet integration (historical)
 
 Native builds register 25 TENSOR functions in the existing formula library. A temporary AXT1 text envelope holds exact f64 bits and shape in a single cell, so ordinary cell references, LET and defined names use the existing dependency graph without global mutable handles. The worksheet bridge is capped at 1,900 elements per tensor (the independent Rust API retains its 8,388,608-element limit). Index/axis arguments are one-based; slice endpoints are inclusive. Use TENSOR.ARRAY for rank <= 2 or TENSOR.VALUES to flatten. Native tensor values, large objects, direct arithmetic operators, pretty cell rendering and cross-file links are not implemented. XLSX interoperability, save/reopen and formula recalculation tests must be verified before distribution; Excel cannot evaluate the custom functions. The lockfile is not yet regenerated. 
 
@@ -35,11 +35,11 @@ Example:
 - C1: `=TENSOR.GET(InputTensor,2,1)`
 - D1: `=TENSOR.ARRAY(TENSOR.MATMUL(InputTensor,InputTensor))`
 
-The AXT1 bridge is deliberately provisional. Do not treat it as a final file format or full-size tensor registry.
+AXT1 was provisional and has been superseded for new results by the AXT2 storage implementation below.
 
 ## Phase 5: cross-workbook snapshot references
 
-Native engine commands: `workspace.tensorDocuments`, `workspace.tensorLinks`, `workspace.tensorLink`, `workspace.tensorRefresh`, `workspace.tensorUnlink`. Open all workbooks explicitly before linking; `sourceDoc` is the session UID, `sourceSheet` and `sourceCell` identify an existing tensor envelope. In the active destination choose a blank ordinary `targetCell`, `targetSheet`, and unique workbook `name`. The destination receives a normal named-cell snapshot. Refresh upstream first, then downstream; inspect status before relying on a result. Links are session-scoped and address-based, do not follow source structural edits automatically, and never open paths. On close/reopen, reconnect explicitly; existing snapshots remain and are not live. Undo/edit of a destination invalidates its link, preventing overwrite. The existing 1,900-element worksheet limit applies. No file-format or UI changes are claimed; tests pending.
+Native engine commands: `workspace.tensorDocuments`, `workspace.tensorLinks`, `workspace.tensorLink`, `workspace.tensorRefresh`, `workspace.tensorUnlink`. Open all workbooks explicitly before linking; `sourceDoc` is the session UID, `sourceSheet` and `sourceCell` identify an existing tensor envelope. In the active destination choose a blank ordinary `targetCell`, `targetSheet`, and unique workbook `name`. The destination receives a normal named-cell snapshot. Refresh upstream first, then downstream; inspect status before relying on a result. Links are session-scoped and address-based, do not follow source structural edits automatically, and never open paths. On close/reopen, reconnect explicitly; existing snapshots remain and are not live. Undo/edit of a destination invalidates its link, preventing overwrite. The original Phase 5 implementation used the 1,900-element bridge; the large-storage update below transfers full AXT2 payloads. Tests pending.
 
 ## Native large-tensor storage (before Phase 6)
 
