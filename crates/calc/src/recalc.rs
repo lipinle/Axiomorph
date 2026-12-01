@@ -347,11 +347,7 @@ impl Calc {
         let mut wb = source.clone();
         // A full pass rebuilds the graph, so do not duplicate the existing dependency index.
         let mut calc = self.snapshot_seed();
-        if calc.recalc_all_until(&mut wb, cancelled, Some(64 * 1024 * 1024)) && !cancelled() {
-            Some((calc, wb))
-        } else {
-            None
-        }
+        if calc.recalc_all_until(&mut wb, cancelled, Some(64 * 1024 * 1024)) && !cancelled() { Some((calc, wb)) } else { None }
     }
 
     fn recalc_all_until(&mut self, wb: &mut Workbook, cancelled: &impl Fn() -> bool, output_budget: Option<usize>) -> bool {
@@ -590,7 +586,14 @@ impl Calc {
         self.run_until(wb, dirty, full, &|| false, None);
     }
 
-    fn run_until(&mut self, wb: &mut Workbook, mut dirty: Vec<Key>, full: bool, cancelled: &impl Fn() -> bool, mut output_budget: Option<usize>) -> bool {
+    fn run_until(
+        &mut self,
+        wb: &mut Workbook,
+        mut dirty: Vec<Key>,
+        full: bool,
+        cancelled: &impl Fn() -> bool,
+        mut output_budget: Option<usize>,
+    ) -> bool {
         let mut dynamic_again = !self.graph.dynamic.is_empty();
         self.last_recalc_cells = 0;
         let mut seen: HashSet<Key> = HashSet::default();

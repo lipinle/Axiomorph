@@ -248,9 +248,9 @@ impl PassHost<'_> {
         // Include headroom for each spill entry and its map allocation. This is a
         // retained-output guard, not a process RSS or temporary-allocation limit.
         let bytes = match value {
-            Value::Array(array) => array.data.iter().fold(128usize, |sum, item| {
-                sum.saturating_add(128).saturating_add(item.as_text().map_or(0, str::len))
-            }),
+            Value::Array(array) => {
+                array.data.iter().fold(128usize, |sum, item| sum.saturating_add(128).saturating_add(item.as_text().map_or(0, str::len)))
+            }
             value => 128usize.saturating_add(value.as_text().map_or(0, str::len)),
         };
         if bytes > *remaining {

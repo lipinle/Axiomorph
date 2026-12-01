@@ -29,7 +29,7 @@ concurrency:
 jobs:
   plan:
     name: Select validation shards
-    if: github.repository == 'lipinle/Axiomorph' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-phase9]') || contains(github.event.head_commit.message, '[validate-phase9-bench]') || contains(github.event.head_commit.message, '[validate-memory]') || contains(github.event.head_commit.message, '[validate-rustfmt]') || contains(github.event.head_commit.message, '[validate-phase11]'))
+    if: github.repository == 'lipinle/Axiomorph' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-phase9]') || contains(github.event.head_commit.message, '[validate-phase9-bench]') || contains(github.event.head_commit.message, '[validate-memory]') || contains(github.event.head_commit.message, '[validate-rustfmt]') || contains(github.event.head_commit.message, '[validate-phase11]') || contains(github.event.head_commit.message, '[validate-phase11-fix]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -107,6 +107,8 @@ jobs:
               message = os.environ["MESSAGE"]
               if "[validate-rustfmt]" in message:
                   requested = ["rustfmt"]
+              elif "[validate-phase11-fix]" in message:
+                  requested = ["rustfmt", "clippy-engine", "regression-engine"]
               elif "[validate-phase11]" in message:
                   requested = build + regression + clippy + ["rustfmt"]
               elif "[validate-phase9-bench]" in message:

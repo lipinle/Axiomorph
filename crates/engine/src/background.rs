@@ -143,9 +143,10 @@ impl BackgroundCalculation {
         !session.in_group(job.uid)
             && !session.is_recording()
             && session.active().is_some_and(|doc| doc.uid == job.uid)
-            && session.documents().iter().any(|doc| {
-                doc.uid == job.uid && doc.revision == job.revision && Arc::ptr_eq(&doc.wb, &job.source) && doc.wb.tensors == job.tensors
-            })
+            && session
+                .documents()
+                .iter()
+                .any(|doc| doc.uid == job.uid && doc.revision == job.revision && Arc::ptr_eq(&doc.wb, &job.source) && doc.wb.tensors == job.tensors)
     }
 
     pub fn poll(&mut self, session: &mut Session) -> Option<CalculationOutcome> {
@@ -283,7 +284,7 @@ mod tests {
         let mut calc = BackgroundCalculation::default();
         assert!(calc.start(&session, "formulas.calculateNow").is_ok());
         assert!(calc.start(&session, "formulas.calculateNow").is_err());
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let outcome = loop {
             if let Some(outcome) = calc.poll(&mut session) {
                 break Some(outcome);
