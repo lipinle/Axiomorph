@@ -80,6 +80,10 @@ pub(crate) mod util;
 #[cfg(not(target_arch = "wasm32"))]
 mod tensor;
 
+/// Validate a provisional tensor envelope without evaluating a formula or accessing files.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn valid_tensor_payload(text: &str) -> bool { tensor::valid_payload(text) }
+
 pub use ets::Timeline;
 pub use stat::{aggregate_values, aggregate_values_k};
 

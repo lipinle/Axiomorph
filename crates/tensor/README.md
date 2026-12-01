@@ -36,3 +36,7 @@ Example:
 - D1: `=TENSOR.ARRAY(TENSOR.MATMUL(InputTensor,InputTensor))`
 
 The AXT1 bridge is deliberately provisional. Do not treat it as a final file format or full-size tensor registry.
+
+## Phase 5: cross-workbook snapshot references
+
+Native engine commands: `workspace.tensorDocuments`, `workspace.tensorLinks`, `workspace.tensorLink`, `workspace.tensorRefresh`, `workspace.tensorUnlink`. Open all workbooks explicitly before linking; `sourceDoc` is the session UID, `sourceSheet` and `sourceCell` identify an existing tensor envelope. In the active destination choose a blank ordinary `targetCell`, `targetSheet`, and unique workbook `name`. The destination receives a normal named-cell snapshot. Refresh upstream first, then downstream; inspect status before relying on a result. Links are session-scoped and address-based, do not follow source structural edits automatically, and never open paths. On close/reopen, reconnect explicitly; existing snapshots remain and are not live. Undo/edit of a destination invalidates its link, preventing overwrite. The existing 1,900-element worksheet limit applies. No file-format or UI changes are claimed; tests pending.

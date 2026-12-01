@@ -46,3 +46,7 @@ Implemented determinant, LU solve/inverse, thin QR/SVD, numerical rank and matri
 ### Phase 4 — Experimental worksheet formulas and named tensors
 
 Registered 25 native TENSOR functions and connected them to existing workbook names, cell references and evaluator work accounting. Added three calculation regression tests. A bounded self-contained AXT1 text transport (1,900 elements) avoids adding a new Value variant before the workbook and export paths are migrated. Native large-tensor values, persistent registry, UI display, save/reopen verification and final lockfile review remain pending. Root workspace now includes tensor; batch workflow resolves dependencies before locked validation. No tests have run.
+
+### Phase 5 — Cross-file tensor snapshots
+
+Added native session commands to enumerate open workbooks, link validated tensor snapshots by workbook UID and cell address, refresh explicitly, inspect link status and disconnect without deleting workbook data. Up to three participating workbooks and 32 links; document-level cycle detection and upstream-staleness propagation. Destination names and cells are regular workbook data. Links themselves are session-only; automatic live recalculation across files, persistent link identity/rebinding, a workspace-wide refresh scheduler and large tensor storage remain deferred. Four engine tests added; validation pending.

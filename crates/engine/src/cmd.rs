@@ -223,6 +223,8 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(analysis::specs());
         v.extend(print::specs());
         v.extend(quick_analysis::specs());
+        #[cfg(not(target_arch = "wasm32"))]
+        v.extend(crate::tensor_workspace::specs());
         v.retain(|spec| !office_command_removed(spec.id));
         v
     })

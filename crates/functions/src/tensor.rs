@@ -288,3 +288,6 @@ pub(crate) fn specs()->Vec<FnSpec>{
         f!("TENSOR.SOLVE",2,2,MathTrig,A,"TENSOR.SOLVE(matrix, rhs)","Solve a linear system.",solve),
     ]
 }
+
+/// Only the explicit validated envelope is accepted by cross-workbook snapshot links.
+pub(crate) fn valid_payload(text: &str) -> bool { decode(text).is_ok() }

@@ -21,6 +21,8 @@ pub mod outline;
 pub mod paper;
 pub mod pivot;
 pub mod pivot_calc;
+#[cfg(not(target_arch = "wasm32"))]
+mod tensor_workspace;
 pub mod recent;
 pub mod record;
 pub mod sample;
@@ -504,6 +506,8 @@ pub type TextWidth = Arc<dyn Fn(&str, &model::Font, bool) -> f32 + Send + Sync>;
 #[derive(Default)]
 pub struct Session {
     docs: Vec<DocState>,
+    #[cfg(not(target_arch = "wasm32"))]
+    tensor_links: Vec<tensor_workspace::TensorLink>,
     /// Index in `docs` of the active window's workbook.
     active: usize,
     /// Windows on the open workbooks ([`windows`]); every workbook has at least one.
@@ -637,6 +641,8 @@ impl Session {
     pub fn close_document(&mut self, i: usize) {
         if i < self.docs.len() {
             let d = self.docs.remove(i);
+            #[cfg(not(target_arch = "wasm32"))]
+            self.tensor_links.retain(|link| link.target_doc != d.uid);
             self.groups.retain(|g| g.doc != d.uid);
             // A macro being debugged in this workbook ends with it; its group just went.
             if self.macro_debug.as_ref().is_some_and(|m| m.doc == d.uid) {
