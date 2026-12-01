@@ -329,7 +329,7 @@ impl Calc {
 
     /// Recalculates every formula (F9 / Ctrl+Alt+F9, and after loading).
     pub fn recalc_all(&mut self, wb: &mut Workbook) {
-        self.recalc_all_until(wb, &|| false);
+        self.recalc_all_until(wb, &|| false, None);
     }
 
     /// Preserve deterministic calculation state without copying the dependency graph.
@@ -347,14 +347,14 @@ impl Calc {
         let mut wb = source.clone();
         // A full pass rebuilds the graph, so do not duplicate the existing dependency index.
         let mut calc = self.snapshot_seed();
-        if calc.recalc_all_until(&mut wb, cancelled) && !cancelled() {
+        if calc.recalc_all_until(&mut wb, cancelled, Some(64 * 1024 * 1024)) && !cancelled() {
             Some((calc, wb))
         } else {
             None
         }
     }
 
-    fn recalc_all_until(&mut self, wb: &mut Workbook, cancelled: &impl Fn() -> bool) -> bool {
+    fn recalc_all_until(&mut self, wb: &mut Workbook, cancelled: &impl Fn() -> bool, output_budget: Option<usize>) -> bool {
         if cancelled() {
             return false;
         }
@@ -388,7 +388,7 @@ impl Calc {
         }
         let all: Vec<Key> = self.graph.nodes.keys().copied().collect();
         self.standing = Standing { held: true, keys: held, areas };
-        let complete = self.run_until(wb, all, true, cancelled);
+        let complete = self.run_until(wb, all, true, cancelled, output_budget);
         self.standing = Standing::default();
         complete
     }
@@ -587,10 +587,10 @@ impl Calc {
 
     /// Evaluates the dirty set and writes results (and spills) back.
     fn run(&mut self, wb: &mut Workbook, dirty: Vec<Key>, full: bool) {
-        self.run_until(wb, dirty, full, &|| false);
+        self.run_until(wb, dirty, full, &|| false, None);
     }
 
-    fn run_until(&mut self, wb: &mut Workbook, mut dirty: Vec<Key>, full: bool, cancelled: &impl Fn() -> bool) -> bool {
+    fn run_until(&mut self, wb: &mut Workbook, mut dirty: Vec<Key>, full: bool, cancelled: &impl Fn() -> bool, mut output_budget: Option<usize>) -> bool {
         let mut dynamic_again = !self.graph.dynamic.is_empty();
         self.last_recalc_cells = 0;
         let mut seen: HashSet<Key> = HashSet::default();
@@ -638,18 +638,26 @@ impl Calc {
                 let mut host = PassHost::new(wb, &exprs, &mut rng, now).with_python(python);
                 host.standing = Some(&self.standing);
                 host.iterate = wb.calc.iterative;
+                host.remaining_output_bytes = output_budget;
                 for k in &dirty {
                     if cancelled() {
                         return false;
                     }
                     host.calculate(*k);
+                    if host.budget_exhausted {
+                        return false;
+                    }
                 }
                 if host.iterate && !host.members.is_empty() {
-                    let passes = host.iterate_loops(&dirty, wb.calc.max_iterations, wb.calc.max_change);
+                    let passes = host.iterate_loops(&dirty, wb.calc.max_iterations, wb.calc.max_change, cancelled);
                     if std::env::var_os("GRIDCRAFT_PROFILE").is_some() {
                         eprintln!("  iterative calculation: {} passes over {} formulas", passes, host.tainted.len());
                     }
                 }
+                if host.budget_exhausted || cancelled() {
+                    return false;
+                }
+                output_budget = host.remaining_output_bytes;
                 (host.results, host.spills, host.cycles)
             };
             if cancelled() {
@@ -1282,6 +1290,13 @@ pub(crate) mod tests {
             assert_eq!(next.last_recalc_cells, 50);
         }
         assert_eq!(source.sheet(0).map(|s| s.value(at)), before);
+    }
+
+    #[test]
+    fn bounded_recalculation_refuses_excess_output() {
+        let mut wb = sum_rows(10);
+        let mut calc = Calc::new();
+        assert!(!calc.recalc_all_until(&mut wb, &|| false, Some(128)));
     }
 
     /// Opening (full recalc), changing every value of a column, and re-entering every formula.
