@@ -17,7 +17,7 @@ const CTRL: Modifiers = Modifiers { alt: false, ctrl: true, shift: false, mac_cm
 fn fixture() -> (Harness, u32) {
     let mut session = Session::new();
     session.new_workbook();
-    let shape = session.execute("insert.shape", json!({"kind": "rectangle", "at": "D3", "fill": "123456"})).unwrap();
+    let shape = session.execute_legacy_fixture("insert.shape", json!({"kind": "rectangle", "at": "D3", "fill": "123456"})).unwrap();
     let id = shape["shape"].as_u64().unwrap() as u32;
     session.execute("selection.set", json!({"range": "A1"})).unwrap();
     let mut h = crate::common::builder().with_size(vec2(1200.0, 800.0)).build_ui_state(

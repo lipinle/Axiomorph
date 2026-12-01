@@ -17,12 +17,12 @@ fn fixture_of(kind: &str) -> (Harness, u32) {
     let mut session = Session::new();
     session.new_workbook();
     let id = if kind == "ink" {
-        session.execute("draw.stroke", json!({"points": [[300, 100], [420, 200]]})).unwrap();
+        session.execute_legacy_fixture("draw.stroke", json!({"points": [[300, 100], [420, 200]]})).unwrap();
         let sh = session.doc().unwrap().wb.active().unwrap();
         sh.shapes.iter().find(|s| s.kind == gridcraft_engine::model::ShapeKind::Ink).unwrap().id
     } else {
         let height = if matches!(kind, "line" | "arrow") { 0 } else { 100 };
-        let shape = session.execute("insert.shape", json!({"kind": kind, "at": "D3", "width": 160, "height": height})).unwrap();
+        let shape = session.execute_legacy_fixture("insert.shape", json!({"kind": kind, "at": "D3", "width": 160, "height": height})).unwrap();
         shape["shape"].as_u64().unwrap() as u32
     };
     let mut h = egui_kittest::Harness::builder()

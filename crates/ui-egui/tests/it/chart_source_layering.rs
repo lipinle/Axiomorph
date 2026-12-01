@@ -21,7 +21,7 @@ fn fixture(rtl: bool, frozen: bool) -> (Harness, u32) {
     session.execute("selection.set", json!({"range": SOURCE})).unwrap();
     let chart = session.execute("insert.chart", json!({"type": "column", "at": "B7", "width": 260, "height": 130})).unwrap();
     let id = chart["chart"].as_u64().unwrap() as u32;
-    session.execute("insert.shape", json!({"kind": "rectangle", "at": "B4", "width": 160, "height": 35, "fill": "123456"})).unwrap();
+    session.execute_legacy_fixture("insert.shape", json!({"kind": "rectangle", "at": "B4", "width": 160, "height": 35, "fill": "123456"})).unwrap();
     session.execute("selection.set", json!({"cell": "A1"})).unwrap();
     session.execute("view.rightToLeft", json!({"on": rtl})).unwrap();
     if frozen {
