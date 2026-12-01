@@ -189,6 +189,7 @@ mod tests {
 
     #[test]
     fn tab_letters_exist_for_standard_tabs() {
+        assert_eq!(tab_sequence("Draw"), None);
         for (tab, letter) in [
             ("Home", "H"),
             ("Insert", "N"),
@@ -197,11 +198,17 @@ mod tests {
             ("Data", "A"),
             ("Review", "R"),
             ("View", "W"),
-            ("Draw", "JI"), // two-letter unit, shown as one badge
         ] {
             assert_eq!(tab_sequence(tab), Some(letter), "tab {tab}");
         }
         assert_eq!(tab_sequence("Automate"), None);
+    }
+
+    #[test]
+    fn retired_office_sequences_are_absent() {
+        for seq in ["JI", "HFIF", "NBU", "NCB", "NFPF", "NM1T", "NNS", "NPB", "NPF", "NPI", "NPO", "NSB", "NSH", "NSL", "NW", "PGB", "PTC", "PTE", "PTF", "PTHB", "AF1C", "AF1P", "AFF", "RS", "WMV", "WMR"] {
+            assert_eq!(lookup(seq), None, "{seq}");
+        }
     }
 
     #[test]
@@ -213,7 +220,7 @@ mod tests {
 
     #[test]
     fn implicit_levels_wait_for_deeper_sequences() {
-        assert!(has_deeper("J"), "JI is reachable only through the implicit J level");
+        assert!(has_deeper("J"), "contextual commands remain reachable through J");
         assert!(is_group_level("J"), "implicit levels are group levels");
         assert!(is_group_level("HV"), "explicit Continue levels are group levels");
         assert!(!is_group_level("H"), "a terminal tab is not a group level");
@@ -232,7 +239,7 @@ mod tests {
         }
         assert!(paints_badges(""), "tab badges");
         assert!(paints_badges("HO"));
-        assert!(paints_badges("J"), "the Draw tab's two-letter unit");
+        assert!(!paints_badges("J"), "contextual shortcuts do not advertise the removed Draw tab");
         assert!(paints_badges("E"), "E and O stay aliases of Home");
         assert_eq!(sequences_for("home.insertRows"), vec!["HIR", "IR"], "the ribbon sequence stays first");
     }
@@ -317,7 +324,7 @@ mod tests {
     fn anchor_badge_resolves_to_the_dominant_group() {
         assert_eq!(anchor_badge("H", &["edit.paste", "edit.pasteSpecial", "dialog:pasteSpecial"]), Some("HV"));
         assert_eq!(anchor_badge("P", &["pageLayout.orientation"]), Some("PO"), "a direct finish paints itself");
-        assert_eq!(anchor_badge("N", &["insert.picture"]), Some("NP"), "NP dominates the lone NM (SmartArt) entry");
+        assert_eq!(anchor_badge("N", &["insert.picture"]), None);
         assert_eq!(anchor_badge("H", &["table.style"]), Some("HT"));
         assert!(anchor_badge("", &["edit.paste"]).is_none(), "empty prefix shows only tab badges");
         assert!(anchor_badge("H", &["view.zoom"]).is_none(), "no sequences under this prefix");
