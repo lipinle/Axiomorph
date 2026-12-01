@@ -5,6 +5,7 @@ name: Axiomorph - Batch Validation
 # [validate-phase9-bench] selects benchmark, rustfmt and Clippy; [validate-phase9] selects all.
 # [validate-memory] selects model/engine affected checks and the GC benchmark.
 # GC safety changes reuse the same matrix; no additional jobs.
+# [validate-rustfmt] selects only formatting after whitespace-only fixes.
 # For other scopes, dispatch with an explicit JSON list of required checks.
 on:
   push:
@@ -32,14 +33,14 @@ concurrency:
 jobs:
   validate:
     name: ${{ matrix.check }}
-    if: github.repository == 'lipinle/Axiomorph' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-phase9]') || contains(github.event.head_commit.message, '[validate-phase9-bench]') || contains(github.event.head_commit.message, '[validate-memory]'))
+    if: github.repository == 'lipinle/Axiomorph' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-phase9]') || contains(github.event.head_commit.message, '[validate-phase9-bench]') || contains(github.event.head_commit.message, '[validate-memory]') || contains(github.event.head_commit.message, '[validate-rustfmt]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     strategy:
       fail-fast: false
       max-parallel: 6
       matrix:
-        check: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.checks || contains(github.event.head_commit.message, '[validate-phase9-bench]') && '["rustfmt","clippy","benchmark"]' || contains(github.event.head_commit.message, '[validate-memory]') && '["native-build","regression","rustfmt","clippy","benchmark"]' || '["native-build","tensor-tests","regression","rustfmt","clippy","benchmark"]') }}
+        check: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.checks || contains(github.event.head_commit.message, '[validate-rustfmt]') && '["rustfmt"]' || contains(github.event.head_commit.message, '[validate-phase9-bench]') && '["rustfmt","clippy","benchmark"]' || contains(github.event.head_commit.message, '[validate-memory]') && '["native-build","regression","rustfmt","clippy","benchmark"]' || '["native-build","tensor-tests","regression","rustfmt","clippy","benchmark"]') }}
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: "0"

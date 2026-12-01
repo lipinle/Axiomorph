@@ -97,7 +97,17 @@ fn traceable(expr: &Expr, remaining: &mut usize) -> bool {
             Expr::Array(_) | Expr::Paren(_) => true,
             Expr::Binary(op, ..) => matches!(
                 op,
-                BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Pow | BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Gt | BinOp::Le | BinOp::Ge
+                BinOp::Add
+                    | BinOp::Sub
+                    | BinOp::Mul
+                    | BinOp::Div
+                    | BinOp::Pow
+                    | BinOp::Eq
+                    | BinOp::Ne
+                    | BinOp::Lt
+                    | BinOp::Gt
+                    | BinOp::Le
+                    | BinOp::Ge
             ),
             Expr::Call(name, _) => matches!(
                 name.as_str(),
