@@ -30,8 +30,6 @@ use crate::SheetApp;
 #[cfg(not(target_arch = "wasm32"))]
 pub use craft_ui::shell::embed::before_ui;
 
-/// The id every OS window of the app carries, as the main window's builder sets it.
-
 /// The scripts of the interface languages, for the font stack.
 static SCRIPTS: I18nScripts = I18nScripts;
 

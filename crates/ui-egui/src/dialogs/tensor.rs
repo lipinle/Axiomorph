@@ -240,7 +240,7 @@ fn visible_histogram(ui: &mut Ui, values: &[f64]) {
         );
         ui.painter().rect_filled(bar, 0., color);
         let hover = egui::Rect::from_min_max(egui::pos2(left, rect.top()), egui::pos2(left + width, rect.bottom()));
-        ui.interact(hover, ui.id().with(("tensor_histogram", i)), egui::Sense::hover()).on_hover_text(format!("Bin {}: {count} values", i + 1));
+        ui.interact(hover, ui.scope_id().with(("tensor_histogram", i)), egui::Sense::hover()).on_hover_text(format!("Bin {}: {count} values", i + 1));
     }
     ui.label(format!("Maximum bin count: {max} · 12 equal-width bins"));
 }
