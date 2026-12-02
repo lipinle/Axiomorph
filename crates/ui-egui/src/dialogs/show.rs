@@ -383,7 +383,17 @@ pub fn show(app: &mut SheetApp, ctx: &egui::Context) {
                                 "html" => "file.exportHtml",
                                 _ => "file.saveAs",
                             };
-                            app.run_or_alert(id, json!({"path": t}));
+                            // CSV/HTML export appends its suffix when absent. Check the
+                            // actual destination before dispatch, including typed paths.
+                            let actual = if matches!(fmt.as_str(), "csv" | "html") && !t.ends_with(&format!(".{fmt}")) {
+                                format!("{t}.{fmt}")
+                            } else {
+                                t.clone()
+                            };
+                            match crate::checked_picker_target(&t, actual) {
+                                Ok(path) => app.run_or_alert(id, json!({"path": path})),
+                                Err(error) => app.alert(error),
+                            }
                         }
                     }
                 }

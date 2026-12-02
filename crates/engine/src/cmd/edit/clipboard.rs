@@ -308,12 +308,31 @@ pub(super) fn range_move(s: &mut Session, p: &Json) -> Result<Json> {
     moved
 }
 
+// Bound external clipboard parsing before allocating a vector per field. Count
+// separators conservatively (including quoted ones); do not partially paste.
+const MAX_PASTE_BYTES: usize = 32 * 1024 * 1024;
+const MAX_PASTE_CELLS: usize = 2_000_000;
+
+fn check_paste_budget(text: &str) -> Result<()> {
+    if text.len() > MAX_PASTE_BYTES || text.bytes().filter(|b| matches!(b, b'\t' | b'\n')).take(MAX_PASTE_CELLS).count() >= MAX_PASTE_CELLS {
+        return Err(bad("edit.paste", "Clipboard exceeds the 32 MiB / 2,000,000 field limit. Paste a smaller block."));
+    }
+    Ok(())
+}
+
 fn paste_text(s: &mut Session, p: &Json, text: &str) -> Result<Json> {
+    check_paste_budget(text)?;
     let sheet = target_sheet(s, p)?;
     let at = cell_param_on(s, p, "at", sheet)?.unwrap_or(s.doc()?.selection.current().start);
     let rows: Vec<Vec<String>> = parse_tsv(text);
     let h = rows.len();
     let w = rows.iter().map(Vec::len).max().unwrap_or(0);
+    if h.saturating_mul(w) > MAX_PASTE_CELLS {
+        return Err(bad("edit.paste", "Clipboard rectangle exceeds 2,000,000 cells. Paste a smaller block."));
+    }
+    if h > 0 && w > 0 && at.offset(h as i64 - 1, w as i64 - 1).is_none() {
+        return Err(bad("edit.paste", "The clipboard block does not fit on the worksheet. Choose a different destination."));
+    }
     // The HTML flavour, when the host passed it: the number behind each cell's shown text. Read
     // only as far as the text's own shape, so spans in the markup can't expand without bound.
     let html = str_param(p, "html").map(|html| crate::clip_html::table_cells(html, h, w)).unwrap_or_default();
@@ -453,4 +472,16 @@ pub(crate) fn parse_tsv(text: &str) -> Vec<Vec<String>> {
         rows.push(row);
     }
     rows
+}
+
+#[cfg(test)]
+mod paste_budget_tests {
+    use super::*;
+
+    #[test]
+    fn external_paste_budget_rejects_large_inputs_before_parsing() {
+        assert!(check_paste_budget("one\ttwo\n").is_ok());
+        assert!(check_paste_budget(&"\t".repeat(MAX_PASTE_CELLS)).is_err());
+        assert!(check_paste_budget(&"x".repeat(MAX_PASTE_BYTES + 1)).is_err());
+    }
 }

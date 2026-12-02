@@ -377,6 +377,15 @@ pub struct SheetApp {
     framework_host: std::sync::Arc<craft_host::Host>,
 }
 
+/// A picker confirms the selected filename, not a different name produced by
+/// appending or replacing its extension. Refuse an existing transformed target.
+pub(crate) fn checked_picker_target(selected: &str, target: String) -> Result<String, String> {
+    if selected != target && !matches!(std::fs::symlink_metadata(&target), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+        return Err(format!("The file {target} may already exist. Select its full filename to confirm replacement."));
+    }
+    Ok(target)
+}
+
 /// Strips the engine's error prefixes for message boxes.
 pub fn clean_error(e: &str) -> String {
     if let Some(rest) = e.split_once("`: ").map(|(_, r)| r) {

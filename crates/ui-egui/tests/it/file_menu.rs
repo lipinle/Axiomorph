@@ -1131,3 +1131,18 @@ fn save_as_never_overwrites_an_unconfirmed_appended_extension_target() {
     assert!(h.state().message.as_ref().is_some_and(|(_, m)| m.contains("full filename")));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn pdf_picker_never_overwrites_a_different_existing_filename() {
+    let dir = std::env::temp_dir().join(format!("axiomorph-pdf-extension-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let target = dir.join("Report.pdf");
+    std::fs::write(&target, b"keep").unwrap();
+    let (_, mut h) = pdf_picker_harness(&dir);
+    h.state_mut().run("cell.set", serde_json::json!({"cell": "A1", "input": "42"})).unwrap();
+    h.state_mut().run_or_alert("file.exportPdf", serde_json::json!({}));
+    assert_eq!(std::fs::read(&target).unwrap(), b"keep");
+    assert!(h.state().message.as_ref().is_some_and(|(_, m)| m.contains("full filename")));
+    assert!(h.state().session.active().unwrap().is_dirty());
+    let _ = std::fs::remove_dir_all(&dir);
+}

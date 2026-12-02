@@ -550,13 +550,10 @@ impl SheetApp {
                     if let Some(path) = pick(&suggested) {
                         let path = if std::path::Path::new(&path).extension().is_none() {
                             let target = format!("{path}.{ext}");
-                            // The picker did not confirm replacement of this different
-                            // filename. Never silently overwrite an appended-extension target.
-                            if !matches!(std::fs::symlink_metadata(&target), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
-                                self.alert(format!("The file {target} may already exist. Select its full filename to confirm replacement."));
-                                return;
+                            match crate::checked_picker_target(&path, target) {
+                                Ok(path) => path,
+                                Err(error) => return self.alert(error),
                             }
-                            target
                         } else {
                             path
                         };

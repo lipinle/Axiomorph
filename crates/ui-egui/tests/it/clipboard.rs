@@ -668,3 +668,13 @@ fn paste_data_in_the_cell_menu_splits_the_clipboard_text_into_columns_at_the_cel
     assert_eq!(value_at(&h, "C4"), Some(Value::number(1.0)));
     assert_eq!(value_at(&h, "D4"), Some(Value::from("a; b")));
 }
+
+#[test]
+fn external_paste_past_the_sheet_edge_is_refused_without_partial_changes() {
+    let mut h = harness(Services::default());
+    h.state_mut().run("cell.set", json!({"cell": "XFD1048576", "input": "keep"})).unwrap();
+    h.state_mut().run("selection.set", json!({"cell": "XFD1048576"})).unwrap();
+    h.state_mut().paste_external("first\tsecond".into());
+    assert_eq!(value_at(&h, "XFD1048576"), Some(Value::from("keep")));
+    assert!(h.state().message.as_ref().is_some_and(|(_, m)| m.contains("does not fit")));
+}

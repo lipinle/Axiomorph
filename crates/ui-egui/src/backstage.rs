@@ -795,8 +795,15 @@ pub fn export_as(app: &mut SheetApp, fmt: &str) -> bool {
     let stem = std::path::Path::new(&title).file_stem().and_then(std::ffi::OsStr::to_str).unwrap_or("Book1").to_string();
     if let Some(pick) = &app.services.pick_save {
         let Some(path) = pick(&format!("{stem}.{fmt}")) else { return false };
-        // The picker may suggest a workbook extension; the export writes the chosen format.
-        let path = std::path::Path::new(&path).with_extension(fmt).to_string_lossy().into_owned();
+        // A changed extension names a different file, not the one the picker confirmed.
+        let target = std::path::Path::new(&path).with_extension(fmt).to_string_lossy().into_owned();
+        let path = match crate::checked_picker_target(&path, target) {
+            Ok(path) => path,
+            Err(error) => {
+                app.alert(error);
+                return false;
+            }
+        };
         return match app.run(id, json!({"path": path})) {
             Ok(_) => true,
             Err(e) => {
@@ -829,7 +836,10 @@ pub fn export_as(app: &mut SheetApp, fmt: &str) -> bool {
                     dl(&name, &b);
                     true
                 }
-                _ => false,
+                _ => {
+                    app.alert("The exported data could not be delivered to the browser.".into());
+                    false
+                }
             }
         }
         Err(e) => {

@@ -178,7 +178,17 @@ impl SheetApp {
                     let Some(path) = pick(&name) else { return false };
                     // The picked name is kept (the picker asked about replacing that file): another
                     // type goes by its extension, and asks again if it loses something.
-                    let path = if std::path::Path::new(&path).extension().is_none() { format!("{path}.json") } else { path };
+                    let path = if std::path::Path::new(&path).extension().is_none() {
+                        match crate::checked_picker_target(&path, format!("{path}.json")) {
+                            Ok(path) => path,
+                            Err(error) => {
+                                self.alert(error);
+                                return false;
+                            }
+                        }
+                    } else {
+                        path
+                    };
                     self.save_then(SaveRequest::Command { id: "file.save".into(), params: json!({"path": path}) }, pending.after, ctx);
                 } else if self.services.download.is_some() {
                     self.download_workbook("json");
