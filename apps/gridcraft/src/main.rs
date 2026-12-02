@@ -209,10 +209,7 @@ fn services() -> Services {
         })),
         pick_tensor_save: Some(Box::new(|suggested| {
             let extension = std::path::Path::new(suggested).extension().and_then(|e| e.to_str()).unwrap_or("npy");
-            let path = rfd::FileDialog::new()
-                .set_file_name(suggested)
-                .add_filter("Tensor export", &[extension])
-                .save_file()?;
+            let path = rfd::FileDialog::new().set_file_name(suggested).add_filter("Tensor export", &[extension]).save_file()?;
             let path = if path.extension().is_none() { path.with_extension(extension) } else { path };
             path.to_str().map(str::to_owned)
         })),
@@ -546,8 +543,7 @@ fn main() -> eframe::Result<()> {
     // The window carries its channel's name and OS app id: a nightly window is never mistaken for
     // the stable one by a dock, a window manager rule or the taskbar (Windows AUMID above). A
     // Flatpak package carries its own id instead, which is what its .desktop file and portal name.
-    let window_app_id =
-        std::env::var("FLATPAK_ID")
+    let window_app_id = std::env::var("FLATPAK_ID")
         .ok()
         .filter(|id| id == gridcraft_ui_egui::channel::APP_ID || id == gridcraft_ui_egui::channel::NIGHTLY_PACKAGE_ID)
         .unwrap_or_else(|| gridcraft_ui_egui::channel::app_id().to_string());

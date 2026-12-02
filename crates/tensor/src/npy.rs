@@ -125,8 +125,7 @@ fn decode_npy_limited(bytes: &[u8], remaining: usize) -> Result<Tensor> {
     }
     let mut values = Vec::new();
     values.try_reserve_exact(count).map_err(|_| TensorError::Budget)?;
-    for raw in data.chunks_exact(8) {
-        let raw: [u8; 8] = raw.try_into().map_err(|_| invalid())?;
+    for &raw in data.as_chunks::<8>().0 {
         let v = if little { f64::from_le_bytes(raw) } else { f64::from_be_bytes(raw) };
         if !v.is_finite() {
             return Err(TensorError::NonFinite);

@@ -514,7 +514,9 @@ fn numpy_interchange(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog) {
         }
         if let Some(pick) = &app.services.pick_tensor_save {
             for (label, suggested) in [("Save NPY…", "Tensor.npy"), ("Save NPZ…", "Tensors.npz"), ("Save XLSX…", "Tensor.xlsx")] {
-                if ui.button(label).clicked() && let Some(path) = pick(suggested) {
+                if ui.button(label).clicked()
+                    && let Some(path) = pick(suggested)
+                {
                     path_text = path;
                 }
             }
@@ -541,7 +543,13 @@ fn numpy_interchange(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog) {
         if ui.add_enabled(ready && numpy, egui::Button::new("Import into empty cells")).clicked() {
             app.run_or_alert("file.tensorImport", params.clone());
         }
-        if ui.add_enabled(ready && numpy && has_tensor && (count == 1 || ext.as_deref() == Some("npz")), egui::Button::new("Export tensor(s) to new file")).clicked() {
+        if ui
+            .add_enabled(
+                ready && numpy && has_tensor && (count == 1 || ext.as_deref() == Some("npz")),
+                egui::Button::new("Export tensor(s) to new file"),
+            )
+            .clicked()
+        {
             app.run_or_alert("file.tensorExport", export_params);
         }
         if ui.add_enabled(ready && snapshot && has_tensor, egui::Button::new("Export numeric snapshot")).clicked() {

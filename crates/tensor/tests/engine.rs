@@ -62,13 +62,14 @@ fn rank_three_and_multiple_axis_contraction() {
 }
 
 #[test]
-fn dot_outer_and_unsupported_einsum() {
+fn dot_outer_and_implicit_einsum() {
     let a = t(&[2], &[1., 2.]);
     let b = t(&[2], &[3., 4.]);
     assert_eq!(einsum("i,i->", &a, &b).unwrap().get(&[]).unwrap(), 11.);
     assert_eq!(einsum("i,j->ji", &a, &b).unwrap().values(), vec![3., 6., 4., 8.]);
     assert_eq!(einsum("i,i->i", &a, &b).unwrap().values(), vec![3., 8.]);
-    assert!(einsum("i,j", &a, &b).is_err());
+    assert_eq!(einsum("i,j", &a, &b).unwrap().values(), vec![3., 4., 6., 8.]);
+    assert!(einsum("...i,j", &a, &b).is_err());
 }
 
 #[test]

@@ -1073,7 +1073,11 @@ pub(crate) fn read_file_limited(path: &str, maximum: u64) -> Result<Vec<u8>> {
     }
     let declared = f.metadata().map_err(|e| EngineError::Other(format!("{path}: {e}")))?.len();
     if declared > maximum {
-        let message = if maximum == MAX_READ_BYTES { "files larger than 2 GB aren't supported".into() } else { format!("File exceeds the {maximum}-byte read limit") };
+        let message = if maximum == MAX_READ_BYTES {
+            "files larger than 2 GB aren't supported".into()
+        } else {
+            format!("File exceeds the {maximum}-byte read limit")
+        };
         return Err(EngineError::Other(message));
     }
     let mut buf = Vec::new();
@@ -1084,7 +1088,11 @@ pub(crate) fn read_file_limited(path: &str, maximum: u64) -> Result<Vec<u8>> {
     let mut limited = (&f).take(maximum.saturating_add(1));
     limited.read_to_end(&mut buf).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
     if buf.len() as u64 > maximum {
-        let message = if maximum == MAX_READ_BYTES { "files larger than 2 GB aren't supported".into() } else { format!("File exceeds the {maximum}-byte read limit") };
+        let message = if maximum == MAX_READ_BYTES {
+            "files larger than 2 GB aren't supported".into()
+        } else {
+            format!("File exceeds the {maximum}-byte read limit")
+        };
         return Err(EngineError::Other(message));
     }
     Ok(buf)

@@ -441,14 +441,41 @@ pub(crate) fn specs() -> Vec<FnSpec> {
         f!("TENSOR.SUM", 1, 2, MathTrig, A, "TENSOR.SUM(tensor, [axis])", "Sum all values or reduce one axis.", sum),
         f!("TENSOR.MEAN", 1, 2, MathTrig, A, "TENSOR.MEAN(tensor, [axis])", "Mean of all values or one axis.", mean),
         f!("TENSOR.MATMUL", 2, 2, MathTrig, A, "TENSOR.MATMUL(a,b)", "Matrix product.", matmul),
-        f!("TENSOR.EINSUM", 2, 5, MathTrig, A, "TENSOR.EINSUM(expression, a, [b, c, d])", "Einstein summation with explicit or implicit output.", einsum),
+        f!(
+            "TENSOR.EINSUM",
+            2,
+            5,
+            MathTrig,
+            A,
+            "TENSOR.EINSUM(expression, a, [b, c, d])",
+            "Einstein summation with explicit or implicit output.",
+            einsum
+        ),
         f!("TENSOR.INVERSE", 1, 1, MathTrig, A, "TENSOR.INVERSE(matrix)", "Matrix inverse.", inv),
         f!("TENSOR.DET", 1, 1, MathTrig, A, "TENSOR.DET(matrix)", "Matrix determinant.", det),
         f!("TENSOR.QR", 2, 2, MathTrig, A, "TENSOR.QR(matrix, part)", "Thin QR: select Q or R.", qr),
         f!("TENSOR.SVD", 2, 2, MathTrig, A, "TENSOR.SVD(matrix, part)", "Thin SVD: select U, S or V (A = U diag(S) V transpose).", svd),
-        f!("TENSOR.MATRIXRANK", 2, 2, MathTrig, A, "TENSOR.MATRIXRANK(matrix, rtol)", "Numerical matrix rank at explicit relative tolerance.", matrix_rank),
+        f!(
+            "TENSOR.MATRIXRANK",
+            2,
+            2,
+            MathTrig,
+            A,
+            "TENSOR.MATRIXRANK(matrix, rtol)",
+            "Numerical matrix rank at explicit relative tolerance.",
+            matrix_rank
+        ),
         f!("TENSOR.NORM", 1, 1, MathTrig, A, "TENSOR.NORM(tensor)", "Stable Frobenius norm.", norm),
-        f!("TENSOR.RCOND", 1, 1, MathTrig, A, "TENSOR.RCOND(matrix)", "Reciprocal spectral condition number; near zero indicates sensitivity.", rcond),
+        f!(
+            "TENSOR.RCOND",
+            1,
+            1,
+            MathTrig,
+            A,
+            "TENSOR.RCOND(matrix)",
+            "Reciprocal spectral condition number; near zero indicates sensitivity.",
+            rcond
+        ),
         f!("TENSOR.SOLVE", 2, 2, MathTrig, A, "TENSOR.SOLVE(matrix, rhs)", "Solve a linear system.", solve),
     ]
 }

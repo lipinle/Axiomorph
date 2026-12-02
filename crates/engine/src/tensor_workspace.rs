@@ -326,7 +326,8 @@ fn export_tensor(s: &mut Session, p: &Json) -> Result<Json> {
     for i in 0..count {
         let cell = at.offset(i as i64, 0).ok_or_else(|| error("Export range exceeds worksheet bounds"))?;
         let value = sheet.value(cell);
-        let data = value.as_text().and_then(|key| d.wb.tensors.get(key)).ok_or_else(|| error(format!("{} is not a native tensor cell", cell.a1())))?;
+        let data =
+            value.as_text().and_then(|key| d.wb.tensors.get(key)).ok_or_else(|| error(format!("{} is not a native tensor cell", cell.a1())))?;
         let name = if count == 1 {
             match str_param(p, "name") {
                 Some(name) => name.to_owned(),
