@@ -158,6 +158,44 @@ fn page_tsv(rows: std::ops::Range<usize>, cols: std::ops::Range<usize>, value: i
     result
 }
 
+// Plot only the selected visible row. Normalize before subtracting to avoid overflow.
+fn plot_fraction(value: f64, lo: f64, hi: f64) -> f32 {
+    let scale = lo.abs().max(hi.abs());
+    if lo == hi || scale == 0. {
+        return 0.5;
+    }
+    let span = hi / scale - lo / scale;
+    if span == 0. {
+        return 0.5;
+    }
+    ((value / scale - lo / scale) / span).clamp(0., 1.) as f32
+}
+
+fn visible_line(ui: &mut Ui, values: &[f64]) {
+    if values.is_empty() {
+        return;
+    }
+    let lo = values.iter().copied().fold(f64::INFINITY, f64::min);
+    let hi = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    ui.label(format!("Visible row range: {lo:.6e} … {hi:.6e}"));
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width().max(1.), 100.), egui::Sense::hover());
+    let rect = rect.shrink(4.);
+    let painter = ui.painter();
+    let color = ui.visuals().text_color();
+    let last = values.len().saturating_sub(1).max(1) as f32;
+    let points: Vec<_> = values
+        .iter()
+        .enumerate()
+        .map(|(i, &v)| egui::pos2(rect.left() + rect.width() * i as f32 / last, rect.bottom() - rect.height() * plot_fraction(v, lo, hi)))
+        .collect();
+    for pair in points.windows(2) {
+        painter.line_segment([pair[0], pair[1]], egui::Stroke::new(1.5, color));
+    }
+    for point in points {
+        painter.circle_filled(point, 2.5, color);
+    }
+}
+
 fn stats(t: &TensorBuffer) -> Json {
     let (mut min, mut max) = (f64::INFINITY, f64::NEG_INFINITY);
     for &x in t.values() {
@@ -343,6 +381,22 @@ pub(super) fn explorer(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &m
     if heat {
         ui.label(format!("Page range: {lo:.6e} … {hi:.6e}"));
     }
+    let mut plot = d.values.get("plotRow").and_then(Json::as_bool).unwrap_or(false);
+    ui.checkbox(&mut plot, "Plot visible row");
+    set(d, "plotRow", json!(plot));
+    if plot {
+        let mut row = number(d, "plotRowIndex").clamp(r0, r1 - 1) + 1;
+        ui.horizontal(|ui| {
+            ui.label("Row");
+            ui.add(egui::DragValue::new(&mut row).range(r0 + 1..=r1));
+        });
+        let row = row.clamp(r0 + 1, r1) - 1;
+        set(d, "plotRowIndex", json!(row));
+        let points: Vec<_> = (c0..c1).filter_map(|c| value(row, c)).collect();
+        if points.len() == c1 - c0 {
+            visible_line(ui, &points);
+        }
+    }
     if ui.button("Calculate full tensor statistics").clicked() {
         d.result = Some(stats(&t));
     }
@@ -509,6 +563,13 @@ mod tests {
     fn large_plane_last_page_does_not_materialize_tensor() {
         assert_eq!(plane(&[256, 256, 128], 0, 2), Some((256, 128)));
         assert_eq!(index(&[256, 256, 128], &[0, 255, 0], 0, 2, 255, 127), Some(8_388_607));
+    }
+    #[test]
+    fn plot_range_is_bounded_for_extreme_values() {
+        assert_eq!(plot_fraction(-f64::MAX, -f64::MAX, f64::MAX), 0.);
+        assert_eq!(plot_fraction(0., -f64::MAX, f64::MAX), 0.5);
+        assert_eq!(plot_fraction(f64::MAX, -f64::MAX, f64::MAX), 1.);
+        assert_eq!(plot_fraction(3., 3., 3.), 0.5);
     }
     #[test]
     fn clipboard_page_is_bounded_ordered_and_round_trips() {
