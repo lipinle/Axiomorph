@@ -5,14 +5,14 @@
   <id>ai.storyteller.gridcraft</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT OR Apache-2.0</project_license>
-  <name>GridCraft</name>
+  <name>Axiomorph</name>
   <summary>Calculate, analyse and chart data in workbooks</summary>
-  <developer id="ai.storyteller">
-    <name>Learning Machines LLC</name>
+  <developer id="io.github.lipinle">
+    <name>Axiomorph contributors</name>
   </developer>
   <description>
     <p>
-      GridCraft is an open-source, native spreadsheet. It opens and saves .xlsx workbooks and
+      Axiomorph is an independent scientific spreadsheet. It opens and saves .xlsx workbooks and
       CSV/TSV files, evaluates hundreds of worksheet functions, and formats, sorts, filters and
       charts your data.
     </p>
@@ -24,10 +24,9 @@
   <launchable type="desktop-id">ai.storyteller.gridcraft.desktop</launchable>
   <icon type="stock">ai.storyteller.gridcraft</icon>
   <!-- Only url types known to appstream 0.15 (Ubuntu 22.04, where CI validates): no vcs-browser. -->
-  <url type="homepage">https://getartcraft.com/apps/gridcraft</url>
-  <url type="bugtracker">https://github.com/storytold/gridcraft/issues</url>
-  <url type="help">https://github.com/storytold/gridcraft</url>
-  <url type="contact">https://discord.gg/artcraft</url>
+  <url type="homepage">https://github.com/lipinle/Axiomorph</url>
+  <url type="bugtracker">https://github.com/lipinle/Axiomorph/issues</url>
+  <url type="help">https://github.com/lipinle/Axiomorph</url>
   <categories>
     <category>Office</category>
     <category>Spreadsheet</category>
@@ -39,10 +38,10 @@
     <keyword>xlsx</keyword>
     <keyword>csv</keyword>
   </keywords>
-  <!-- Proposed app colour (GridCraft green #1f9d55 / ink #147a40); see assets/app-icon/README.md. -->
+  <!-- Axiomorph compatibility metadata colours; see assets/app-icon/README.md. -->
   <branding>
-    <color type="primary" scheme_preference="light">#a7e3bf</color>
-    <color type="primary" scheme_preference="dark">#147a40</color>
+    <color type="primary" scheme_preference="light">#c9d6ff</color>
+    <color type="primary" scheme_preference="dark">#111b30</color>
   </branding>
   <requires>
     <display_length compare="ge">760</display_length>

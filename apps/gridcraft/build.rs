@@ -54,7 +54,7 @@ fn main() {
     res.set_icon(build_channel::windows_icon_path(nightly))
         .set("ProductName", if nightly { "Axiomorph Nightly" } else { "Axiomorph" })
         .set("FileDescription", if nightly { "Axiomorph Nightly spreadsheet" } else { "Axiomorph scientific spreadsheet" })
-        .set("CompanyName", "Learning Machines LLC")
+        .set("CompanyName", "Axiomorph contributors")
         .set("LegalCopyright", "Copyright (c) the GridCraft authors. MIT OR Apache-2.0.")
         .set("OriginalFilename", "gridcraft.exe")
         .set("InternalName", "axiomorph");
