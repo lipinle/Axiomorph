@@ -310,7 +310,20 @@ jobs:
           git clone --no-checkout https://github.com/RustSec/advisory-db.git "$scratch/advisory-db"
           git -C "$scratch/advisory-db" checkout --detach 9f3c50ad6a9b0dd1c74c5a15e16df52c7e29604c
           git -C "$scratch/advisory-db" log -1 --format='%H %cI'
-          "$scratch/tools/bin/cargo-audit" audit --file "$GITHUB_WORKSPACE/Cargo.lock" --db "$scratch/advisory-db" --no-fetch --deny warnings
+          # Populate the complete registry cache and confirm locked resolution without building.
+          (cd "$GITHUB_WORKSPACE" && cargo fetch --locked)
+          # --no-fetch preserves the reviewed advisory revision. A missing index entry must
+          # fail the gate even if the auditor would otherwise only log that error.
+          set +e
+          "$scratch/tools/bin/cargo-audit" audit --file "$GITHUB_WORKSPACE/Cargo.lock" --db "$scratch/advisory-db" --no-fetch --deny warnings 2>&1 | tee "$scratch/audit.log"
+          result=("${PIPESTATUS[@]}")
+          set -e
+          if grep -Eqi "couldn.t check if the package is yanked|failed to (open|fetch|update).*index|couldn.t (open|fetch|update).*index" "$scratch/audit.log"; then
+            echo "Registry audit incomplete; refusing to accept this result" >&2
+            exit 2
+          fi
+          if [[ "${result[1]}" != 0 ]]; then exit 2; fi
+          exit "${result[0]}"
       - name: Verify the committed lockfile was not changed
         if: ${{ !cancelled() }}
         run: git diff --exit-code -- Cargo.lock
