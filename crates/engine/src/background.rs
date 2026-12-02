@@ -60,6 +60,8 @@ struct Job {
     revision: u64,
     source: Arc<Workbook>,
     tensors: TensorStore,
+    trust: Trust,
+    pins: Vec<String>,
     command: &'static str,
     cancelled: Arc<AtomicBool>,
     receiver: Receiver<WorkerResult>,
@@ -108,13 +110,39 @@ fn pins(session: &Session, uid: u64) -> Vec<String> {
     session.tensor_links.iter().filter(|link| link.target_doc == uid).filter_map(|link| link.snapshot_key().map(str::to_owned)).collect()
 }
 
+// Finalize full recalculation in the worker, not on the UI thread. The
+// captured pins must still match the live session before publication.
+fn stage_recalc(source: &Workbook, seed: &Calc, token: &AtomicBool, pins: &[String]) -> WorkerResult {
+    let stopped = || token.load(Ordering::Acquire);
+    if !within_input_budget(source, token) {
+        return if stopped() { WorkerResult::Cancelled } else { WorkerResult::Refused };
+    }
+    let Some((calc, mut wb)) = seed.recalc_snapshot(source, &stopped) else {
+        return if stopped() { WorkerResult::Cancelled } else { WorkerResult::Refused };
+    };
+    if stopped() {
+        return WorkerResult::Cancelled;
+    }
+    let pin_refs: Vec<&str> = pins.iter().map(String::as_str).collect();
+    if let Some(roots) = wb.tensor_gc_roots(&pin_refs) {
+        let _ = wb.tensors.retain_reachable(&roots);
+    }
+    if !within_input_budget(&wb, token) {
+        return if stopped() { WorkerResult::Cancelled } else { WorkerResult::Refused };
+    }
+    if stopped() {
+        return WorkerResult::Cancelled;
+    }
+    WorkerResult::Complete(Box::new((calc, wb)))
+}
+
 fn stage_edit(source: &Workbook, mut seed: Calc, context: EditContext, command: &str, token: Arc<AtomicBool>, sheet: usize) -> WorkerResult {
     let stopped = || token.load(Ordering::Acquire);
     if stopped() {
         return WorkerResult::Cancelled;
     }
     if !within_input_budget(source, &token) {
-        return WorkerResult::Refused;
+        return if stopped() { WorkerResult::Cancelled } else { WorkerResult::Refused };
     }
     let wb = source.clone();
     wb.set_active_sheet(sheet);
@@ -259,6 +287,8 @@ impl BackgroundCalculation {
             uid: doc.uid,
             sheet,
             window: session.active_window(),
+            pins: context.pins.clone(),
+            trust: doc.trust,
             edit: Some(context),
             revision: doc.revision,
             source,
@@ -292,8 +322,8 @@ impl BackgroundCalculation {
             return Err("Unsupported background calculation command".into());
         }
         let doc = session.doc().map_err(|e| e.to_string())?;
-        if session.in_group(doc.uid) || session.is_recording() {
-            return Err("Background calculation is unavailable during an undo group or recording".into());
+        if session.in_group(doc.uid) || session.is_recording() || session.macro_debug.is_some() {
+            return Err("Background calculation is unavailable during an undo group, recording or macro debugging".into());
         }
         let source = doc.wb.clone();
         let tensors = source.tensors.clone();
@@ -301,24 +331,18 @@ impl BackgroundCalculation {
         let cancelled = Arc::new(AtomicBool::new(false));
         let worker_source = source.clone();
         let worker_cancelled = cancelled.clone();
+        let captured_pins = pins(session, doc.uid);
+        let worker_pins = captured_pins.clone();
         let (sender, receiver) = mpsc::channel();
         let _worker = std::thread::Builder::new()
             .name("axiomorph-calculation".into())
             .spawn(move || {
-                let stopped = || worker_cancelled.load(Ordering::Acquire);
-                let result = if stopped() {
+                // Keep numerical work in the existing private single-thread pool.
+                let result = if worker_cancelled.load(Ordering::Acquire) {
                     WorkerResult::Cancelled
-                } else if !within_input_budget(&worker_source, &worker_cancelled) {
-                    if stopped() { WorkerResult::Cancelled } else { WorkerResult::Refused }
                 } else {
-                    // The existing tensor algorithms use Rayon. Install this job in a private
-                    // one-thread pool instead of competing for the application's whole pool.
                     match rayon::ThreadPoolBuilder::new().num_threads(1).build() {
-                        Ok(pool) => match pool.install(|| seed.recalc_snapshot(&worker_source, &stopped)) {
-                            Some(result) if !stopped() => WorkerResult::Complete(Box::new(result)),
-                            _ if stopped() => WorkerResult::Cancelled,
-                            _ => WorkerResult::Refused,
-                        },
+                        Ok(pool) => pool.install(|| stage_recalc(&worker_source, &seed, &worker_cancelled, &worker_pins)),
                         Err(_) => WorkerResult::Failed,
                     }
                 };
@@ -333,6 +357,8 @@ impl BackgroundCalculation {
             revision: doc.revision,
             source,
             tensors,
+            trust: doc.trust,
+            pins: captured_pins,
             command,
             cancelled,
             receiver,
@@ -347,17 +373,18 @@ impl BackgroundCalculation {
         let destination = if refresh.is_some() { session.documents().iter().find(|d| d.uid == job.uid) } else { session.active() };
         !session.in_group(job.uid)
             && !session.is_recording()
+            && session.macro_debug.is_none()
             && (refresh.is_some() || session.active_window() == job.window)
-            && refresh.is_none_or(|plan| session.macro_debug.is_none() && plan.current(session))
+            && refresh.is_none_or(|plan| plan.current(session))
             && destination.is_some_and(|doc| {
                 doc.uid == job.uid
                     && doc.revision == job.revision
                     && doc.wb.active_sheet() == job.sheet
                     && Arc::ptr_eq(&doc.wb, &job.source)
                     && doc.wb.tensors == job.tensors
-                    && job.edit.as_ref().is_none_or(|edit| {
-                        doc.selection == edit.selection && doc.unlocked_ranges == edit.unlocked_ranges && pins(session, job.uid) == edit.pins
-                    })
+                    && doc.trust == job.trust
+                    && pins(session, job.uid) == job.pins
+                    && job.edit.as_ref().is_none_or(|edit| doc.selection == edit.selection && doc.unlocked_ranges == edit.unlocked_ranges)
             })
     }
 
@@ -391,8 +418,8 @@ impl BackgroundCalculation {
                 let (calc, wb) = *result;
                 let doc = session.docs.iter_mut().find(|doc| doc.uid == job.uid)?;
                 let count = calc.last_recalc_cells;
-                // No collection here: the result owns its own store, and prior snapshots retain
-                // their independent indexes. The ordinary quiescent command path may collect later.
+                // The worker has already checked output limits and collected safe roots.
+                // Other snapshots keep independent indexes and shared immutable payloads.
                 doc.wb = Arc::new(wb);
                 doc.calc = calc;
                 doc.revision = doc.revision.saturating_add(1);
@@ -461,6 +488,8 @@ mod tests {
                 revision: doc.revision,
                 source: doc.wb.clone(),
                 tensors: doc.wb.tensors.clone(),
+                trust: doc.trust,
+                pins: pins(session, doc.uid),
                 command: "formulas.calculateNow",
                 cancelled: Arc::new(AtomicBool::new(false)),
                 receiver,
@@ -497,6 +526,36 @@ mod tests {
             doc.wb = Arc::new((*doc.wb).clone());
         }
         assert_eq!(calc.poll(&mut session), Some(CalculationOutcome::Stale));
+    }
+
+    #[test]
+    fn trust_change_invalidates_completed_snapshot() {
+        let mut session = session();
+        let mut calc = ready(&session).unwrap();
+        session.active_mut().unwrap().trust = Trust::FromFile;
+        assert_eq!(calc.poll(&mut session), Some(CalculationOutcome::Stale));
+    }
+
+    #[test]
+    fn full_recalc_collects_dead_tensors_but_keeps_pins() {
+        let mut session = session();
+        session.execute("cell.set", serde_json::json!({"cell":"A1","input":"=TENSOR(7)"})).unwrap();
+        let doc = session.active().unwrap();
+        let at = gridcraft_core::CellRef::new(0, 0);
+        let value = doc.wb.sheet(0).unwrap().value(at);
+        let live = value.as_text().unwrap().to_owned();
+        let pinned = doc.wb.tensors.insert(Arc::new(gridcraft_core::TensorBuffer::new(vec![1], vec![8.]).unwrap())).unwrap();
+        let dead = doc.wb.tensors.insert(Arc::new(gridcraft_core::TensorBuffer::new(vec![1], vec![9.]).unwrap())).unwrap();
+        let token = AtomicBool::new(false);
+        let result = stage_recalc(&doc.wb, &doc.calc.snapshot_seed(), &token, std::slice::from_ref(&pinned));
+        let WorkerResult::Complete(result) = result else { panic!("expected completed calculation") };
+        let (_, wb) = *result;
+        assert!(wb.tensors.get(&live).is_some());
+        assert!(wb.tensors.get(&pinned).is_some());
+        assert!(wb.tensors.get(&dead).is_none());
+        assert!(doc.wb.tensors.get(&dead).is_some(), "worker must not mutate the source index");
+        token.store(true, Ordering::Release);
+        assert!(matches!(stage_recalc(&doc.wb, &doc.calc.snapshot_seed(), &token, &[]), WorkerResult::Cancelled));
     }
 
     #[test]
