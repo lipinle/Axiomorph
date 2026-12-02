@@ -5,12 +5,14 @@
 mod contraction;
 mod einsum;
 mod linalg;
+mod npy;
 mod operations;
 mod shape;
 mod tensor;
 
 pub use einsum::{einsum, einsum_many};
 pub use linalg::{QrFactors, SvdFactors};
+pub use npy::{decode_npy, encode_npy};
 pub use operations::UnaryOp;
 pub use shape::{MAX_CONTRACTION_WORK, MAX_ELEMENTS, MAX_RANK};
 pub use tensor::{BinaryOp, Tensor};
