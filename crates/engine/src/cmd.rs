@@ -529,7 +529,19 @@ pub(crate) fn commit<R>(d: &mut DocState, f: impl FnOnce(&mut Ctx) -> Result<R>)
     if let Some(t0) = t0 {
         eprintln!("commit: edit {:?}, {} changed", since(t0), changed.len());
     }
-    if structural || recalc_all {
+    if let Some(token) = &d.background_cancel {
+        let stopped = || token.load(std::sync::atomic::Ordering::Acquire);
+        let complete = if structural || recalc_all {
+            d.calc.recalc_all_bounded(&mut wb, &stopped)
+        } else if !changed.is_empty() {
+            d.calc.cells_changed_bounded(&mut wb, &changed, &stopped)
+        } else {
+            !stopped()
+        };
+        if !complete || stopped() {
+            return Err(EngineError::Other("Calculation cancelled or exceeded its retained-output budget".into()));
+        }
+    } else if structural || recalc_all {
         d.calc.recalc_all(&mut wb);
     } else if !changed.is_empty() {
         d.calc.cells_changed(&mut wb, &changed);

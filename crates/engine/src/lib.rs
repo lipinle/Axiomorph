@@ -193,6 +193,8 @@ pub enum Mode {
 pub struct DocState {
     pub wb: Arc<Workbook>,
     pub calc: Calc,
+    // Set only on a private native background-edit transaction.
+    background_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
     pub selection: Selection,
     pub undo: Vec<HistoryEntry>,
     pub redo: Vec<HistoryEntry>,
@@ -361,6 +363,7 @@ impl DocState {
             saved: wb.clone(),
             wb,
             calc,
+            background_cancel: None,
             selection: sel,
             undo: vec![],
             redo: vec![],
@@ -898,6 +901,7 @@ impl Session {
             #[cfg(target_arch = "wasm32")]
             let pins: Vec<&str> = Vec::new();
             if let Some(d) = self.docs.iter_mut().find(|d| d.uid == *uid)
+                && d.background_cancel.is_none()
                 && !Arc::ptr_eq(&d.wb, old)
                 && let Some(roots) = d.wb.tensor_gc_roots(&pins)
             {

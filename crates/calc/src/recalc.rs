@@ -332,6 +332,12 @@ impl Calc {
         self.recalc_all_until(wb, &|| false, None);
     }
 
+    /// Recalculate a private transaction with the same retained-output limit as snapshot jobs.
+    /// The caller must discard both workbook and calculation state if this returns false.
+    pub fn recalc_all_bounded(&mut self, wb: &mut Workbook, cancelled: &impl Fn() -> bool) -> bool {
+        self.recalc_all_until(wb, cancelled, Some(64 * 1024 * 1024))
+    }
+
     /// Preserve deterministic calculation state without copying the dependency graph.
     pub fn snapshot_seed(&self) -> Self {
         Self { rng: self.rng, fixed_now: self.fixed_now, ..Self::default() }
@@ -391,8 +397,23 @@ impl Calc {
 
     /// Updates the graph for cells whose content changed and recalculates what depends on them.
     pub fn cells_changed(&mut self, wb: &mut Workbook, changed: &[Key]) {
+        self.cells_changed_until(wb, changed, &|| false, None);
+    }
+
+    /// Incremental calculation on a private transaction. Never publish a false result.
+    pub fn cells_changed_bounded(&mut self, wb: &mut Workbook, changed: &[Key], cancelled: &impl Fn() -> bool) -> bool {
+        self.cells_changed_until(wb, changed, cancelled, Some(64 * 1024 * 1024))
+    }
+
+    fn cells_changed_until(&mut self, wb: &mut Workbook, changed: &[Key], cancelled: &impl Fn() -> bool, output_budget: Option<usize>) -> bool {
+        if cancelled() {
+            return false;
+        }
         let mut cleared: Vec<(usize, RangeRef)> = Vec::new();
         for &k in changed {
+            if cancelled() {
+                return false;
+            }
             if wb.sheet(k.0).and_then(|s| s.cell(k.1)).is_some_and(|c| c.value == Value::Error(CellError::Spill)) {
                 self.spill_errors.insert(k);
             } else {
@@ -447,8 +468,7 @@ impl Calc {
         if wb.calc.mode == CalcMode::Manual {
             // Only the edited formulas themselves are evaluated.
             let own: Vec<Key> = changed.iter().copied().filter(|k| self.graph.nodes.contains_key(k)).collect();
-            self.run(wb, own, false);
-            return;
+            return self.run_until(wb, own, false, cancelled, output_budget);
         }
         let mut seeds: Vec<Key> = changed.to_vec();
         let mut emptied: Vec<Key> = Vec::new();
@@ -520,10 +540,11 @@ impl Calc {
         let dirty = self.dirty_closure(wb, &seeds, &areas);
         let t1 = prof_now();
         let n = dirty.len();
-        self.run(wb, dirty, false);
+        let complete = self.run_until(wb, dirty, false, cancelled, output_budget);
         if std::env::var_os("GRIDCRAFT_PROFILE").is_some() {
             eprintln!("recalc: {} seeds, closure {} cells {:.1} ms, run {:.1} ms", seeds.len(), n, t1 - t0, prof_now() - t1);
         }
+        complete
     }
 
     /// The formulas to recalculate after `seeds` and every cell of `areas` changed: the seeds
@@ -582,10 +603,6 @@ impl Calc {
     }
 
     /// Evaluates the dirty set and writes results (and spills) back.
-    fn run(&mut self, wb: &mut Workbook, dirty: Vec<Key>, full: bool) {
-        self.run_until(wb, dirty, full, &|| false, None);
-    }
-
     fn run_until(
         &mut self,
         wb: &mut Workbook,

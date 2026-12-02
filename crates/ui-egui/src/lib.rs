@@ -248,6 +248,10 @@ pub struct SheetApp {
     pub session: Session,
     #[cfg(not(target_arch = "wasm32"))]
     background_calc: gridcraft_engine::background::BackgroundCalculation,
+    #[cfg(not(target_arch = "wasm32"))]
+    background_edits_enabled: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    pending_background_edit: Option<(i64, i64)>,
     pub ui: UiState,
     /// The window chrome to draw (see [`Chrome`]).
     pub chrome: Chrome,

@@ -17,6 +17,10 @@ impl SheetApp {
     }
 
     pub(super) fn run_command(&mut self, id: &str, params: Json) -> Result<Json, String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.pending_background_edit.is_some() {
+            return Err("An edit is calculating; finish or cancel it first".into());
+        }
         if gridcraft_engine::cmd::office_command_removed(id) {
             return Err(format!("Command removed from Axiomorph: {id}"));
         }

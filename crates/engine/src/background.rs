@@ -8,7 +8,8 @@ use std::sync::{
 use gridcraft_calc::Calc;
 use gridcraft_model::{CellStore, TensorStore, Workbook};
 
-use crate::Session;
+use crate::{DocState, HistoryEntry, Selection, Session, Trust};
+use serde_json::Value as Json;
 
 const MAX_CELLS: usize = 100_000;
 const MAX_SHEETS: usize = 32;
@@ -22,17 +23,39 @@ pub enum CalculationOutcome {
     Stale,
     Refused,
     Failed,
+    EditFailed(String),
 }
 
 enum WorkerResult {
     Complete(Box<(Calc, Workbook)>),
+    Edited(Box<Edited>),
+    EditFailed(String),
     Cancelled,
     Refused,
     Failed,
 }
 
+#[derive(Clone)]
+struct EditContext {
+    params: Json,
+    selection: Selection,
+    unlocked_ranges: Vec<(String, String)>,
+    pins: Vec<String>,
+    trust: Trust,
+}
+
+struct Edited {
+    calc: Calc,
+    wb: Arc<Workbook>,
+    selection: Selection,
+    retained_bytes: usize,
+}
+
 struct Job {
     uid: u64,
+    sheet: usize,
+    window: Option<u64>,
+    edit: Option<EditContext>,
     revision: u64,
     source: Arc<Workbook>,
     tensors: TensorStore,
@@ -77,7 +100,122 @@ fn within_input_budget(wb: &Workbook, cancelled: &AtomicBool) -> bool {
     true
 }
 
+fn pins(session: &Session, uid: u64) -> Vec<String> {
+    session.tensor_links.iter().filter(|link| link.target_doc == uid).filter_map(|link| link.snapshot_key().map(str::to_owned)).collect()
+}
+
+fn stage_edit(source: &Workbook, mut seed: Calc, context: EditContext, command: &str, token: Arc<AtomicBool>, sheet: usize) -> WorkerResult {
+    let stopped = || token.load(Ordering::Acquire);
+    if stopped() {
+        return WorkerResult::Cancelled;
+    }
+    if !within_input_budget(source, &token) {
+        return WorkerResult::Refused;
+    }
+    let wb = source.clone();
+    wb.set_active_sheet(sheet);
+    seed.rebuild(&wb);
+    if stopped() {
+        return WorkerResult::Cancelled;
+    }
+    let mut doc = DocState::with_calc(wb, seed, None, String::new(), context.trust);
+    doc.selection = context.selection;
+    doc.unlocked_ranges = context.unlocked_ranges;
+    doc.background_cancel = Some(token.clone());
+    let mut staging = Session::new();
+    staging.add_document(doc);
+    if let Err(error) = staging.execute(command, context.params) {
+        return if stopped() { WorkerResult::Cancelled } else { WorkerResult::EditFailed(error.to_string()) };
+    }
+    let Some(mut doc) = staging.docs.pop() else { return WorkerResult::Failed };
+    if stopped() {
+        return WorkerResult::Cancelled;
+    }
+    // The staging session has no live cross-file link registry. Use the captured pins instead;
+    // if root enumeration is incomplete, retain the entire independent tensor index.
+    let pin_refs: Vec<&str> = context.pins.iter().map(String::as_str).collect();
+    if let Some(roots) = doc.wb.tensor_gc_roots(&pin_refs) {
+        let _ = Arc::make_mut(&mut doc.wb).tensors.retain_reachable(&roots);
+    }
+    if !within_input_budget(&doc.wb, &token) {
+        return if stopped() { WorkerResult::Cancelled } else { WorkerResult::Refused };
+    }
+    let retained_bytes = crate::history_retained_bytes(source, &doc.wb);
+    WorkerResult::Edited(Box::new(Edited { calc: doc.calc, wb: doc.wb, selection: doc.selection, retained_bytes }))
+}
+
 impl BackgroundCalculation {
+    /// The native UI uses this for automatic formula-bearing cell edits; small constant-only
+    /// workbooks keep the original immediate command path.
+    pub fn needs_background_edit(session: &Session, input: &str) -> bool {
+        session.active().is_some_and(|doc| {
+            doc.wb.calc.mode != gridcraft_model::CalcMode::Manual
+                && !session.in_group(doc.uid)
+                && !session.is_recording()
+                && (!doc.calc.graph.is_empty() || !doc.wb.tensors.is_empty() || gridcraft_core::parse::starts_formula(input))
+        })
+    }
+
+    /// Run the original edit command and its incremental recalculation in an isolated session.
+    /// The UI retains the draft until publication, so a refused or cancelled edit loses no input.
+    pub fn start_edit(&mut self, session: &Session, command: &'static str, params: Json) -> Result<(), String> {
+        if self.is_running() {
+            return Err("A calculation is already running".into());
+        }
+        if !matches!(command, "cell.set" | "range.fill") {
+            return Err("Unsupported background edit".into());
+        }
+        let doc = session.doc().map_err(|e| e.to_string())?;
+        if session.in_group(doc.uid) || session.is_recording() || session.macro_debug.is_some() {
+            return Err("Background editing is unavailable during an undo group or recording".into());
+        }
+        if command == "range.fill" || params.get("array").and_then(Json::as_bool) == Some(true) {
+            let selected = doc.selection.ranges.iter().fold(0u64, |sum, range| sum.saturating_add(range.count()));
+            if selected > MAX_CELLS as u64 {
+                return Err("Selection exceeds the background edit budget".into());
+            }
+        }
+        let context = EditContext {
+            params,
+            selection: doc.selection.clone(),
+            unlocked_ranges: doc.unlocked_ranges.clone(),
+            pins: pins(session, doc.uid),
+            trust: doc.trust,
+        };
+        let source = doc.wb.clone();
+        let tensors = source.tensors.clone();
+        let seed = doc.calc.snapshot_seed();
+        let sheet = source.active_sheet();
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let worker_source = source.clone();
+        let worker_context = context.clone();
+        let worker_cancelled = cancelled.clone();
+        let (sender, receiver) = mpsc::channel();
+        let _worker = std::thread::Builder::new()
+            .name("axiomorph-edit".into())
+            .spawn(move || {
+                let result = match rayon::ThreadPoolBuilder::new().num_threads(1).build() {
+                    Ok(pool) => pool.install(|| stage_edit(&worker_source, seed, worker_context, command, worker_cancelled, sheet)),
+                    Err(_) => WorkerResult::Failed,
+                };
+                let _ = sender.send(result);
+            })
+            .map_err(|e| format!("Could not start background edit: {e}"))?;
+        self.job = Some(Job {
+            uid: doc.uid,
+            sheet,
+            window: session.active_window(),
+            edit: Some(context),
+            revision: doc.revision,
+            source,
+            tensors,
+            command,
+            cancelled,
+            receiver,
+        });
+        Ok(())
+    }
+
     pub fn is_running(&self) -> bool {
         self.job.is_some()
     }
@@ -133,7 +271,18 @@ impl BackgroundCalculation {
                 let _ = sender.send(result);
             })
             .map_err(|e| format!("Could not start background calculation: {e}"))?;
-        self.job = Some(Job { uid: doc.uid, revision: doc.revision, source, tensors, command, cancelled, receiver });
+        self.job = Some(Job {
+            uid: doc.uid,
+            sheet: source.active_sheet(),
+            window: session.active_window(),
+            edit: None,
+            revision: doc.revision,
+            source,
+            tensors,
+            command,
+            cancelled,
+            receiver,
+        });
         Ok(())
     }
 
@@ -142,11 +291,17 @@ impl BackgroundCalculation {
     fn current(job: &Job, session: &Session) -> bool {
         !session.in_group(job.uid)
             && !session.is_recording()
-            && session.active().is_some_and(|doc| doc.uid == job.uid)
-            && session
-                .documents()
-                .iter()
-                .any(|doc| doc.uid == job.uid && doc.revision == job.revision && Arc::ptr_eq(&doc.wb, &job.source) && doc.wb.tensors == job.tensors)
+            && session.active_window() == job.window
+            && session.active().is_some_and(|doc| {
+                doc.uid == job.uid
+                    && doc.revision == job.revision
+                    && doc.wb.active_sheet() == job.sheet
+                    && Arc::ptr_eq(&doc.wb, &job.source)
+                    && doc.wb.tensors == job.tensors
+                    && job.edit.as_ref().is_none_or(|edit| {
+                        doc.selection == edit.selection && doc.unlocked_ranges == edit.unlocked_ranges && pins(session, job.uid) == edit.pins
+                    })
+            })
     }
 
     pub fn poll(&mut self, session: &mut Session) -> Option<CalculationOutcome> {
@@ -182,6 +337,26 @@ impl BackgroundCalculation {
                 }
                 Some(CalculationOutcome::Published(count))
             }
+            WorkerResult::Edited(result) => {
+                let edit = job.edit.as_ref()?;
+                let Edited { calc, wb, selection, retained_bytes } = *result;
+                let doc = session.docs.iter_mut().find(|doc| doc.uid == job.uid)?;
+                let count = calc.last_recalc_cells;
+                let label = if job.command == "cell.set" { "Enter Cell" } else { "Fill Range With Input" };
+                doc.undo.push(HistoryEntry { label: label.into(), wb: job.source.clone(), selection: edit.selection.clone(), retained_bytes });
+                doc.redo.clear();
+                doc.wb = wb;
+                doc.calc = calc;
+                doc.selection = selection;
+                doc.revision = doc.revision.saturating_add(1);
+                session.trim_history();
+                if session.journal_paused == 0 {
+                    session.push_journal(job.command, crate::cmd::journal_params(&edit.params));
+                    crate::recent::note(&mut session.prefs.recent_functions, job.command, &edit.params);
+                }
+                Some(CalculationOutcome::Published(count))
+            }
+            WorkerResult::EditFailed(error) => Some(CalculationOutcome::EditFailed(error)),
             WorkerResult::Cancelled => Some(CalculationOutcome::Cancelled),
             WorkerResult::Refused => Some(CalculationOutcome::Refused),
             WorkerResult::Failed => Some(CalculationOutcome::Failed),
@@ -209,6 +384,9 @@ mod tests {
         Some(BackgroundCalculation {
             job: Some(Job {
                 uid: doc.uid,
+                sheet: doc.wb.active_sheet(),
+                window: session.active_window(),
+                edit: None,
                 revision: doc.revision,
                 source: doc.wb.clone(),
                 tensors: doc.wb.tensors.clone(),
@@ -279,18 +457,52 @@ mod tests {
     }
 
     #[test]
+    fn staged_cell_edit_is_atomic_and_undoable() {
+        let mut session = session();
+        assert!(session.run("cell.set", serde_json::json!({"cell": "A1", "input": "2"})).is_ok());
+        assert!(session.run("cell.set", serde_json::json!({"cell": "B1", "input": "=A1*3"})).is_ok());
+        let mut calc = BackgroundCalculation::default();
+        assert!(calc.start_edit(&session, "cell.set", serde_json::json!({"cell": "A1", "input": "7"})).is_ok());
+        let b1 = gridcraft_core::CellRef::new(0, 1);
+        assert_eq!(session.active().and_then(|doc| doc.wb.active()).map(|sheet| sheet.value(b1)), Some(gridcraft_core::Value::Number(6.0)));
+        let outcome = wait_for(&mut calc, &mut session);
+        assert!(matches!(outcome, Some(CalculationOutcome::Published(_))));
+        assert_eq!(session.active().and_then(|doc| doc.wb.active()).map(|sheet| sheet.value(b1)), Some(gridcraft_core::Value::Number(21.0)));
+        assert!(session.run("edit.undo", serde_json::json!({})).is_ok());
+        assert_eq!(session.active().and_then(|doc| doc.wb.active()).map(|sheet| sheet.value(b1)), Some(gridcraft_core::Value::Number(6.0)));
+        assert!(session.run("edit.redo", serde_json::json!({})).is_ok());
+        assert_eq!(session.active().and_then(|doc| doc.wb.active()).map(|sheet| sheet.value(b1)), Some(gridcraft_core::Value::Number(21.0)));
+    }
+
+    #[test]
+    fn cancelled_staged_edit_keeps_the_live_workbook() {
+        let mut session = session();
+        let before = session.active().map(|doc| doc.wb.clone());
+        let mut calc = BackgroundCalculation::default();
+        assert!(calc.start_edit(&session, "cell.set", serde_json::json!({"cell": "A1", "input": "=1+2"})).is_ok());
+        calc.cancel();
+        assert_eq!(wait_for(&mut calc, &mut session), Some(CalculationOutcome::Cancelled));
+        assert!(session.active().zip(before).is_some_and(|(doc, before)| Arc::ptr_eq(&doc.wb, &before)));
+        assert!(session.active().is_some_and(|doc| doc.undo.is_empty()));
+    }
+
+    fn wait_for(calc: &mut BackgroundCalculation, session: &mut Session) -> Option<CalculationOutcome> {
+        (0..10_000).find_map(|_| {
+            let outcome = calc.poll(session);
+            if outcome.is_none() {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            outcome
+        })
+    }
+
+    #[test]
     fn worker_is_single_flight_and_publishes() {
         let mut session = session();
         let mut calc = BackgroundCalculation::default();
         assert!(calc.start(&session, "formulas.calculateNow").is_ok());
         assert!(calc.start(&session, "formulas.calculateNow").is_err());
-        let outcome = (0..10_000).find_map(|_| {
-            let outcome = calc.poll(&mut session);
-            if outcome.is_none() {
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            outcome
-        });
+        let outcome = wait_for(&mut calc, &mut session);
         assert_eq!(outcome, Some(CalculationOutcome::Published(0)));
         assert!(!calc.is_running());
     }

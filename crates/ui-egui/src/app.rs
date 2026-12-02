@@ -32,6 +32,10 @@ impl SheetApp {
             session,
             #[cfg(not(target_arch = "wasm32"))]
             background_calc: Default::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            background_edits_enabled: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            pending_background_edit: None,
             ui: UiState::default(),
             chrome: Chrome::default(),
             views: HashMap::new(),
@@ -114,12 +118,33 @@ impl SheetApp {
         theme::apply(ctx, dark);
     }
 
+    /// Native desktop hosts opt into transactional background cell entry. Embedders and
+    /// synchronous control-channel tests keep the original immediate entry contract.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn enable_background_edits(&mut self) {
+        self.background_edits_enabled = true;
+    }
+
     /// Per-frame logic (control channel, screenshots). Call before `ui`.
     pub fn logic(&mut self, ctx: &egui::Context) {
         #[cfg(not(target_arch = "wasm32"))]
         {
             use gridcraft_engine::background::CalculationOutcome;
             if let Some(outcome) = self.background_calc.poll(&mut self.session) {
+                if let Some((dr, dc)) = self.pending_background_edit.take() {
+                    if matches!(&outcome, CalculationOutcome::Published(_)) {
+                        self.editor = None;
+                        self.session.mode = gridcraft_engine::Mode::Ready;
+                        if dr != 0 || dc != 0 {
+                            self.move_after_enter(dr, dc);
+                        }
+                    } else {
+                        self.session.mode = gridcraft_engine::Mode::Edit;
+                        if let Some(editor) = &mut self.editor {
+                            editor.request_focus = true;
+                        }
+                    }
+                }
                 let message = match outcome {
                     CalculationOutcome::Published(count) => {
                         self.after_engine();
@@ -129,12 +154,21 @@ impl SheetApp {
                     CalculationOutcome::Stale => "Calculation discarded because the workbook changed or closed".into(),
                     CalculationOutcome::Refused => "Workbook exceeds the background calculation input budget".into(),
                     CalculationOutcome::Failed => "Background calculation failed".into(),
+                    CalculationOutcome::EditFailed(error) => {
+                        self.message = Some(("Axiomorph".into(), error));
+                        "Edit not applied".into()
+                    }
                 };
                 self.toast = Some((message, now_ms()));
                 ctx.request_repaint();
             }
             if self.background_calc.is_running() {
-                ctx.request_repaint_after(std::time::Duration::from_millis(100));
+                ctx.request_repaint_after(std::time::Duration::from_millis(25));
+            }
+            // A staged entry has not been committed. Do not admit control-channel edits,
+            // file operations or autosave while its draft is held.
+            if self.pending_background_edit.is_some() {
+                return;
             }
         }
         self.ensure_text_width(ctx);
@@ -225,6 +259,21 @@ impl SheetApp {
         let ctx = ui.ctx().clone();
         if !self.fonts_ready || self.fonts_rebind {
             ctx.request_repaint();
+            return;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.pending_background_edit.is_some() {
+            egui::CentralPanel::default().show(ui, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.add_space(24.0);
+                    ui.spinner();
+                    ui.label(if self.background_calc.is_cancelling() { "Cancelling calculation…" } else { "Calculating cell edit…" });
+                    if ui.button("Cancel edit").clicked() || ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+                        self.background_calc.cancel();
+                    }
+                    ui.label("The original workbook and your typed entry are kept until the calculation finishes.");
+                });
+            });
             return;
         }
         let t0 = now_ms();

@@ -4,6 +4,7 @@ name: Axiomorph - Batch Validation
 # 20 independent shards; old validation markers and manual aliases remain supported.
 # Exact shard names can be dispatched to retry only affected checks.
 # Phase 11 test-only fixes reuse the three targeted validation shards.
+# Automatic entry changes run the affected native, engine, calculation and UI shards.
 on:
   push:
     branches: [scientific-scope]
@@ -30,7 +31,7 @@ concurrency:
 jobs:
   plan:
     name: Select validation shards
-    if: github.repository == 'lipinle/Axiomorph' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-phase9]') || contains(github.event.head_commit.message, '[validate-phase9-bench]') || contains(github.event.head_commit.message, '[validate-memory]') || contains(github.event.head_commit.message, '[validate-rustfmt]') || contains(github.event.head_commit.message, '[validate-phase11]') || contains(github.event.head_commit.message, '[validate-phase11-fix]'))
+    if: github.repository == 'lipinle/Axiomorph' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-phase9]') || contains(github.event.head_commit.message, '[validate-phase9-bench]') || contains(github.event.head_commit.message, '[validate-memory]') || contains(github.event.head_commit.message, '[validate-rustfmt]') || contains(github.event.head_commit.message, '[validate-phase11]') || contains(github.event.head_commit.message, '[validate-phase11-fix]') || contains(github.event.head_commit.message, '[validate-phase11-auto]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -108,6 +109,8 @@ jobs:
               message = os.environ["MESSAGE"]
               if "[validate-rustfmt]" in message:
                   requested = ["rustfmt"]
+              elif "[validate-phase11-auto]" in message:
+                  requested = build + ["regression-calc", "regression-engine", "regression-ui", "regression-desktop", "regression-cli-mcp"] + clippy + ["rustfmt"]
               elif "[validate-phase11-fix]" in message:
                   requested = ["rustfmt", "clippy-engine", "regression-engine"]
               elif "[validate-phase11]" in message:

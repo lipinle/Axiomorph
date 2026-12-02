@@ -100,6 +100,10 @@ impl SheetApp {
     /// showing, that window stays active afterwards; a draft its own workbook refuses
     /// (validation, a bad formula) brings its window back to the front with the draft still open.
     pub fn commit_edit(&mut self, dr: i64, dc: i64, array: bool, fill_selection: bool) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.pending_background_edit.is_some() {
+            return false;
+        }
         let Some((doc, window)) = self.editor.as_ref().map(|ed| (ed.doc, ed.window)) else { return true };
         if !self.draft_elsewhere() {
             return self.commit_edit_here(dr, dc, array, fill_selection);
@@ -216,6 +220,26 @@ impl SheetApp {
             && self.session.active().and_then(|d| d.wb.sheet(ed.sheet)).is_some_and(|sh| {
                 sh.cell(ed.cell).is_none_or(|c| c.formula.is_none() && c.py.is_none() && c.value == gridcraft_engine::core::Value::Empty)
             });
+        #[cfg(not(target_arch = "wasm32"))]
+        if !unchanged
+            && self.background_edits_enabled
+            && (dr != 0 || dc != 0 || fill_selection || array)
+            && gridcraft_engine::background::BackgroundCalculation::needs_background_edit(&self.session, &text)
+        {
+            let (command, params) = if fill_selection {
+                ("range.fill", json!({"input": text}))
+            } else {
+                ("cell.set", json!({"cell": ed.cell.a1(), "input": text, "array": array}))
+            };
+            let started = self.background_calc.start_edit(&self.session, command, params);
+            self.editor = Some(ed);
+            self.session.mode = gridcraft_engine::Mode::Edit;
+            match started {
+                Ok(()) => self.pending_background_edit = Some((dr, dc)),
+                Err(error) => self.message = Some(("Axiomorph".into(), error)),
+            }
+            return false;
+        }
         let r = if unchanged {
             Ok(json!({}))
         } else if fill_selection {
