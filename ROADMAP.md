@@ -103,3 +103,20 @@ Pre-validation review: corrected the five NumPy NPY hex fixtures against actual 
 Final candidate checkpoint (2026-12-02): Phase 13–17 implementation is ready for acceptance testing within the documented finite-CPU preview scope. Phase 18 final validation is requested by this commit, with all 20 existing shards selected exactly once. No passing result is asserted before the jobs complete. The desktop build shard now produces an optimized Linux x86_64 AppImage with pinned appimagetool/runtime hashes, checks the extracted launcher's version and retains an Actions artifact only (no release or tag). The benchmark shards time their compiled executables instead of counting compiler RSS. The new NPZ decoder uses exact-size reserved entry storage and checks EOF. Remaining limitations: no verified Mint GUI launch, no complete global process memory cap, synchronous file import/export, deferred eigen/ellipsis, inherited git dependency mirror not available; source formatting and strict lint results require CI. Do not merge or publish; collect failures and retry affected shards only.
 
 Final validation result: run 46869634393 at 18db8e3 completed 15/20 shards successfully. Both builds (including the optimized Linux AppImage, artifact 15599860394), all nine regression shards and all three benchmarks passed. Tensor suite: 35/36 tests passed, including all NumPy golden tests; the remaining assertion incorrectly expected implicit output to fail. All three strict Clippy shards stopped at the same chunks_exact_to_as_chunks lint. Rustfmt reported ten formatting diffs. This corrective commit applies the reported formatting changes, the checked-size byte decoding idiom, and a positive implicit-einsum regression (with an unsupported ellipsis assertion). The retry selects only the five failed shards; prior successes are evidence for the earlier candidate, not new executions. No release publication or merge.
+
+## Linux preview acceptance checkpoint — 2026-12-02
+
+All 20 validation shards have successful results cumulatively across four revisions: initial batch [46869634393](https://github.com/lipinle/Axiomorph/actions/runs/46869634393) (15/20), targeted retry [46873987316](https://github.com/lipinle/Axiomorph/actions/runs/46873987316) (Rustfmt and tensor tests), [46876688085](https://github.com/lipinle/Axiomorph/actions/runs/46876688085) (Clippy engine and core), and [46878181580](https://github.com/lipinle/Axiomorph/actions/runs/46878181580) (Clippy desktop). The last checked source revision is 4877433a1015752d94d56b9fc8a9ff685216625c. These are cumulative results, not a fresh full matrix on one revision. This documentation-only commit requests the desktop packaging shard to build the corrected source, verify the extracted launcher, and retain the AppImage and SHA256SUMS as a temporary Actions artifact. No tag, merge, or public release. Phase 19 acceptance still requires an actual Linux Mint GUI smoke test and user approval.
+
+### Linux Mint smoke test
+
+Download the new workflow artifact, extract the ZIP in a user-owned directory, and run from that directory:
+
+```bash
+sha256sum -c SHA256SUMS
+chmod +x Axiomorph-0.20.0-linux-x86_64.AppImage
+./Axiomorph-0.20.0-linux-x86_64.AppImage --version
+./Axiomorph-0.20.0-linux-x86_64.AppImage
+````
+
+Use a disposable workbook, not production data. Check startup, cell editing, save/reopen, tensor formulas and Explorer, NPY/NPZ interchange, numeric snapshot, undo/redo, cancellation and memory behavior. If FUSE is unavailable, try `--appimage-extract-and-run`. Record errors and OS/library compatibility. Headless version checks do not establish GUI compatibility.
