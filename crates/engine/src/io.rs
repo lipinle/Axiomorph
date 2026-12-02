@@ -322,6 +322,9 @@ fn read_plain(name: &str, bytes: &[u8], csv_as_text: bool) -> Result<(Workbook, 
     match kind {
         Some(FileKind::Json) => {
             let mut wb: Workbook = craft_gridcraft_format::read(bytes).map_err(|e| EngineError::Other(e.to_string()))?;
+            if !valid_tensor_link_metadata(&wb) || (wb.sheets.is_empty() && !wb.tensor_links.is_empty()) {
+                return Err(EngineError::Other("Invalid native tensor link metadata; workbook was not opened".into()));
+            }
             wb.styles.rebuild_index();
             if wb.sheets.is_empty() {
                 // The file's macros are read after this (`macros::load`), so they come along, and
@@ -510,12 +513,25 @@ pub fn save_bytes(wb: &Workbook, path: &str) -> Result<Vec<u8>> {
     save_bytes_as(wb, path, kind)
 }
 
+fn valid_tensor_link_metadata(wb: &Workbook) -> bool {
+    wb.valid_tensor_links()
+        && wb.tensor_links.iter().all(|r| {
+            r.snapshot.as_text().is_some_and(|key| wb.tensors.get(key).is_some() || gridcraft_functions::valid_tensor_payload(key))
+        })
+}
+
 /// Encodes a workbook as `kind`, whatever `path`'s extension says.
 pub fn save_bytes_as(wb: &Workbook, path: &str, kind: FileKind) -> Result<Vec<u8>> {
+    if !valid_tensor_link_metadata(wb) {
+        return Err(EngineError::Other("Invalid native tensor link metadata; workbook was not saved".into()));
+    }
     if !matches!(kind, FileKind::Json) && !wb.tensors.is_empty() {
         return Err(EngineError::Other(
             "This workbook contains native tensors. Save as native JSON; this format cannot preserve tensor objects.".into(),
         ));
+    }
+    if !matches!(kind, FileKind::Json) && !wb.tensor_links.is_empty() {
+        return Err(EngineError::Other("Persistent tensor links require native JSON; this format cannot preserve them.".into()));
     }
     let sheet = wb.active_sheet();
     match kind {
@@ -590,7 +606,7 @@ fn csv(wb: &Workbook, sh: &Sheet, delimiter: Option<u8>) -> Result<Vec<u8>> {
 /// times as ISO 8601, booleans `TRUE`/`FALSE`, errors as their text, text as stored. Save As CSV
 /// writes displayed text instead ([`save_bytes`]) and stays the default.
 pub fn csv_values_bytes(wb: &Workbook) -> Result<Vec<u8>> {
-    if !wb.tensors.is_empty() {
+    if !wb.tensors.is_empty() || !wb.tensor_links.is_empty() {
         return Err(EngineError::Other("Export tensor values into a separate ordinary workbook first.".into()));
     }
     let Some(sh) = wb.sheet(wb.active_sheet()) else { return Ok(Vec::new()) };
@@ -835,7 +851,7 @@ fn html_too_big() -> EngineError {
 /// A sheet as a standalone HTML table (Save as Web Page). A sheet with pictures gets the sheet's
 /// own column widths and row heights so each picture and chart (inline SVG) can sit at its anchor.
 pub fn to_html(wb: &Workbook, sheet: usize) -> Result<String> {
-    if !wb.tensors.is_empty() {
+    if !wb.tensors.is_empty() || !wb.tensor_links.is_empty() {
         return Err(EngineError::Other("HTML cannot preserve native tensors.".into()));
     }
     let Some(sh) = wb.sheet(sheet) else { return Ok(String::new()) };

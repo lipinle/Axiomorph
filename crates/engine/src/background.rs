@@ -42,6 +42,7 @@ struct EditContext {
     unlocked_ranges: Vec<(String, String)>,
     pins: Vec<String>,
     trust: Trust,
+    refresh: Option<crate::tensor_workspace::RefreshPlan>,
 }
 
 struct Edited {
@@ -82,7 +83,10 @@ fn within_input_budget(wb: &Workbook, cancelled: &AtomicBool) -> bool {
         return false;
     }
     let mut cells = 0usize;
-    let mut bytes = 0usize;
+    let mut bytes = wb.tensor_link_metadata_bytes();
+    if bytes > MAX_CELL_BYTES {
+        return false;
+    }
     let empty = CellStore::new();
     for sheet in &wb.sheets {
         if cancelled.load(Ordering::Acquire) {
@@ -124,7 +128,11 @@ fn stage_edit(source: &Workbook, mut seed: Calc, context: EditContext, command: 
     doc.background_cancel = Some(token.clone());
     let mut staging = Session::new();
     staging.add_document(doc);
-    if let Err(error) = staging.execute(command, context.params) {
+    let applied = match &context.refresh {
+        Some(plan) => plan.apply(&mut staging),
+        None => staging.execute(command, context.params).map(|_| ()),
+    };
+    if let Err(error) = applied {
         return if stopped() { WorkerResult::Cancelled } else { WorkerResult::EditFailed(error.to_string()) };
     }
     let Some(mut doc) = staging.docs.pop() else { return WorkerResult::Failed };
@@ -133,7 +141,23 @@ fn stage_edit(source: &Workbook, mut seed: Calc, context: EditContext, command: 
     }
     // The staging session has no live cross-file link registry. Use the captured pins instead;
     // if root enumeration is incomplete, retain the entire independent tensor index.
-    let pin_refs: Vec<&str> = context.pins.iter().map(String::as_str).collect();
+    // The persistent records are serialized GC roots. The replaced link's previous key
+    // is retained by the undo snapshot, not by the newly staged workbook.
+    let old_key = context.refresh.as_ref().and_then(|plan| plan.old_key());
+    let mut replaced_pin = false;
+    let pin_refs: Vec<&str> = context
+        .pins
+        .iter()
+        .map(String::as_str)
+        .filter(|key| {
+            if !replaced_pin && Some(*key) == old_key {
+                replaced_pin = true;
+                false
+            } else {
+                true
+            }
+        })
+        .collect();
     if let Some(roots) = doc.wb.tensor_gc_roots(&pin_refs) {
         let _ = Arc::make_mut(&mut doc.wb).tensors.retain_reachable(&roots);
     }
@@ -175,12 +199,42 @@ impl BackgroundCalculation {
                 return Err("Selection exceeds the background edit budget".into());
             }
         }
+        self.start_edit_for(session, doc, command, params, None)
+    }
+
+    /// Start a single automatic refresh against its own destination, without changing UI focus.
+    pub fn start_auto_refresh(&mut self, session: &mut Session) -> Result<bool, String> {
+        if self.is_running() {
+            return Ok(false);
+        }
+        let Some(plan) = crate::tensor_workspace::next_auto_refresh(session).map_err(|e| e.to_string())? else { return Ok(false) };
+        let result = session
+            .documents()
+            .iter()
+            .find(|d| d.uid == plan.target_doc())
+            .ok_or_else(|| "Destination workbook closed".to_owned())
+            .and_then(|doc| self.start_edit_for(session, doc, "workspace.tensorRefresh", serde_json::json!({}), Some(plan.clone())));
+        if result.is_err() {
+            plan.pause(session);
+        }
+        result.map(|()| true)
+    }
+
+    fn start_edit_for(
+        &mut self,
+        session: &Session,
+        doc: &DocState,
+        command: &'static str,
+        params: Json,
+        refresh: Option<crate::tensor_workspace::RefreshPlan>,
+    ) -> Result<(), String> {
         let context = EditContext {
             params,
             selection: doc.selection.clone(),
             unlocked_ranges: doc.unlocked_ranges.clone(),
             pins: pins(session, doc.uid),
             trust: doc.trust,
+            refresh,
         };
         let source = doc.wb.clone();
         let tensors = source.tensors.clone();
@@ -289,10 +343,13 @@ impl BackgroundCalculation {
     /// Check both revision and Arc identity. Non-undoable commands can replace the workbook
     /// without advancing its revision. Tensor queries can also mutate the store inside an Arc.
     fn current(job: &Job, session: &Session) -> bool {
+        let refresh = job.edit.as_ref().and_then(|edit| edit.refresh.as_ref());
+        let destination = if refresh.is_some() { session.documents().iter().find(|d| d.uid == job.uid) } else { session.active() };
         !session.in_group(job.uid)
             && !session.is_recording()
-            && session.active_window() == job.window
-            && session.active().is_some_and(|doc| {
+            && (refresh.is_some() || session.active_window() == job.window)
+            && refresh.is_none_or(|plan| session.macro_debug.is_none() && plan.current(session))
+            && destination.is_some_and(|doc| {
                 doc.uid == job.uid
                     && doc.revision == job.revision
                     && doc.wb.active_sheet() == job.sheet
@@ -316,10 +373,17 @@ impl BackgroundCalculation {
             Err(TryRecvError::Disconnected) => WorkerResult::Failed,
         };
         let job = self.job.take()?;
+        let refresh = job.edit.as_ref().and_then(|edit| edit.refresh.as_ref());
+        let cancelled = job.cancelled.load(Ordering::Acquire);
+        if let Some(plan) = refresh
+            && (!current || cancelled || !matches!(&result, WorkerResult::Edited(_)))
+        {
+            plan.pause(session);
+        }
         if !current {
             return Some(CalculationOutcome::Stale);
         }
-        if job.cancelled.load(Ordering::Acquire) {
+        if cancelled {
             return Some(CalculationOutcome::Cancelled);
         }
         match result {
@@ -342,15 +406,22 @@ impl BackgroundCalculation {
                 let Edited { calc, wb, selection, retained_bytes } = *result;
                 let doc = session.docs.iter_mut().find(|doc| doc.uid == job.uid)?;
                 let count = calc.last_recalc_cells;
-                let label = if job.command == "cell.set" { "Enter Cell" } else { "Fill Range With Input" };
+                let label = match job.command {
+                    "cell.set" => "Enter Cell",
+                    "workspace.tensorRefresh" => "Refresh Tensor Snapshot",
+                    _ => "Fill Range With Input",
+                };
                 doc.undo.push(HistoryEntry { label: label.into(), wb: job.source.clone(), selection: edit.selection.clone(), retained_bytes });
                 doc.redo.clear();
                 doc.wb = wb;
                 doc.calc = calc;
                 doc.selection = selection;
                 doc.revision = doc.revision.saturating_add(1);
+                if let Some(plan) = refresh {
+                    plan.published(session);
+                }
                 session.trim_history();
-                if session.journal_paused == 0 {
+                if session.journal_paused == 0 && refresh.is_none() {
                     session.push_journal(job.command, crate::cmd::journal_params(&edit.params));
                     crate::recent::note(&mut session.prefs.recent_functions, job.command, &edit.params);
                 }
@@ -494,6 +565,67 @@ mod tests {
             }
             outcome
         })
+    }
+
+    fn stale_link_session() -> Session {
+        let mut session = session();
+        let source = session.doc().unwrap().uid;
+        session.execute("cell.set", serde_json::json!({"cell":"A1","input":"=TENSOR(1)"})).unwrap();
+        session.new_workbook();
+        session
+            .execute(
+                "workspace.tensorLink",
+                serde_json::json!({
+                    "sourceDoc":source,"sourceSheet":"Sheet1","sourceCell":"A1",
+                    "targetSheet":"Sheet1","targetCell":"A1","name":"InputTensor"
+                }),
+            )
+            .unwrap();
+        session.execute("cell.set", serde_json::json!({"cell":"B1","input":"=TENSOR.SUM(InputTensor)"})).unwrap();
+        session.execute("workspace.tensorAutoRefresh", serde_json::json!({"name":"InputTensor","enabled":true})).unwrap();
+        session.set_active(0);
+        session.execute("cell.set", serde_json::json!({"cell":"A1","input":"=TENSOR(2)"})).unwrap();
+        session
+    }
+
+    fn linked_sum(session: &Session) -> Option<gridcraft_core::Value> {
+        session.documents().get(1)?.wb.sheet(0).map(|sh| sh.value(gridcraft_core::CellRef::new(0, 1)))
+    }
+
+    #[test]
+    fn automatic_refresh_publishes_to_inactive_destination_and_is_undoable() {
+        let mut session = stale_link_session();
+        let mut calc = BackgroundCalculation::default();
+        assert_eq!(linked_sum(&session), Some(gridcraft_core::Value::number(1.)));
+        assert_eq!(calc.start_auto_refresh(&mut session), Ok(true));
+        assert_eq!(calc.start_auto_refresh(&mut session), Ok(false));
+        assert_eq!(linked_sum(&session), Some(gridcraft_core::Value::number(1.)));
+        assert!(matches!(wait_for(&mut calc, &mut session), Some(CalculationOutcome::Published(_))));
+        assert_eq!(session.active_index(), 0);
+        assert_eq!(linked_sum(&session), Some(gridcraft_core::Value::number(2.)));
+        assert_eq!(calc.start_auto_refresh(&mut session), Ok(false));
+        session.set_active(1);
+        session.execute("edit.undo", serde_json::json!({})).unwrap();
+        assert_eq!(linked_sum(&session), Some(gridcraft_core::Value::number(1.)));
+        assert_eq!(calc.start_auto_refresh(&mut session), Ok(false));
+    }
+
+    #[test]
+    fn automatic_refresh_rejects_source_revision_and_pauses_cancelled_link() {
+        let mut session = stale_link_session();
+        let mut calc = BackgroundCalculation::default();
+        assert_eq!(calc.start_auto_refresh(&mut session), Ok(true));
+        session.execute("cell.set", serde_json::json!({"cell":"A1","input":"=TENSOR(3)"})).unwrap();
+        assert_eq!(wait_for(&mut calc, &mut session), Some(CalculationOutcome::Stale));
+        assert_eq!(linked_sum(&session), Some(gridcraft_core::Value::number(1.)));
+        assert_eq!(calc.start_auto_refresh(&mut session), Ok(false));
+        session.set_active(1);
+        session.execute("workspace.tensorAutoRefresh", serde_json::json!({"name":"InputTensor","enabled":true})).unwrap();
+        assert_eq!(calc.start_auto_refresh(&mut session), Ok(true));
+        calc.cancel();
+        assert_eq!(wait_for(&mut calc, &mut session), Some(CalculationOutcome::Cancelled));
+        assert_eq!(linked_sum(&session), Some(gridcraft_core::Value::number(1.)));
+        assert_eq!(calc.start_auto_refresh(&mut session), Ok(false));
     }
 
     #[test]

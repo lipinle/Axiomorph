@@ -319,6 +319,72 @@ pub(super) fn explorer(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &m
     close(ui, open);
 }
 
+type WorkspaceSource = (u64, String, Vec<String>);
+
+fn show_workspace_links(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, sources: &[WorkspaceSource], source: u64, replace_source: bool) {
+    let Ok(list) = app.session.run("workspace.tensorLinks", json!({})) else {
+        ui.label("Link status unavailable.");
+        return;
+    };
+    let Some(links) = list.as_array() else { return };
+    egui::ScrollArea::vertical().id_salt("tensor_links").max_height(190.).show(ui, |ui| {
+        if links.is_empty() {
+            ui.label("No saved tensor links.");
+        }
+        for link in links {
+            let origin = link["sourceDoc"]
+                .as_u64()
+                .and_then(|id| sources.iter().find(|x| x.0 == id))
+                .map(|x| x.1.as_str())
+                .unwrap_or("Disconnected source");
+            if workspace_link_row(app, ui, link, origin, source, replace_source) {
+                set(d, "replaceSource", json!(false));
+            }
+        }
+    });
+}
+
+fn workspace_link_row(app: &mut SheetApp, ui: &mut Ui, link: &Json, origin: &str, source: u64, replace_source: bool) -> bool {
+    let name = link["name"].as_str().unwrap_or_default();
+    let status = link["status"].as_str().unwrap_or("unknown");
+    let mut reconnected = false;
+    ui.group(|ui| {
+        if let Some(path) = link["sourcePath"].as_str() {
+            ui.label(path);
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(name);
+            ui.label(format!(
+                "{origin}: {}!{} → {}!{}",
+                link["sourceSheet"].as_str().unwrap_or(""),
+                link["sourceCell"].as_str().unwrap_or(""),
+                link["targetSheet"].as_str().unwrap_or(""),
+                link["targetCell"].as_str().unwrap_or("")
+            ));
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.label(format!("Status: {status}"));
+            let bound = link["sourceDoc"].as_u64().is_some() && !matches!(status, "source_closed" | "source_changed");
+            let reconnect = source != 0 && status != "destination_changed";
+            if ui.add_enabled(reconnect, egui::Button::new("Reconnect selected source")).clicked() {
+                app.run_or_alert("workspace.tensorRebind", json!({"name":name,"sourceDoc":source,"replaceSource":replace_source}));
+                reconnected = true;
+            }
+            let mut auto = link["mode"] == "auto_refresh";
+            if ui.add_enabled(bound, egui::Checkbox::new(&mut auto, "Auto refresh")).changed() {
+                app.run_or_alert("workspace.tensorAutoRefresh", json!({"name":name,"enabled":auto}));
+            }
+            if ui.add_enabled(bound, egui::Button::new("Refresh")).clicked() {
+                app.run_or_alert("workspace.tensorRefresh", json!({"name":name}));
+            }
+            if ui.button("Disconnect (keep values)").clicked() {
+                app.run_or_alert("workspace.tensorUnlink", json!({"name":name}));
+            }
+        });
+    });
+    reconnected
+}
+
 pub(super) fn workspace(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &mut bool) {
     let Some(doc) = pinned_doc(app, d) else {
         ui.label("The destination workbook is closed.");
@@ -335,52 +401,34 @@ pub(super) fn workspace(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &
         close(ui, open);
         return;
     }
-    let sources: Vec<_> = app
+    let sources: Vec<WorkspaceSource> = app
         .session
         .documents()
         .iter()
         .filter(|x| x.uid != uid)
-        .map(|x| (x.uid, x.display_title(), x.wb.sheets.iter().map(|s| s.name.clone()).collect::<Vec<_>>()))
+        .map(|x| {
+            let title = x.path.as_ref().cloned().unwrap_or_else(|| x.display_title());
+            (x.uid, title, x.wb.sheets.iter().map(|s| s.name.clone()).collect::<Vec<_>>())
+        })
         .collect();
-    ui.label("Links are manual snapshots, not live references. Refresh upstream workbooks first.");
-    if let Ok(list) = app.session.run("workspace.tensorLinks", json!({})) {
-        egui::ScrollArea::vertical().id_salt("tensor_links").max_height(190.).show(ui, |ui| {
-            if let Some(links) = list.as_array() {
-                if links.is_empty() {
-                    ui.label("No active tensor links.");
-                }
-                for link in links {
-                    let name = link["name"].as_str().unwrap_or_default();
-                    let status = link["status"].as_str().unwrap_or("unknown");
-                    let origin =
-                        link["sourceDoc"].as_u64().and_then(|id| sources.iter().find(|x| x.0 == id)).map(|x| x.1.as_str()).unwrap_or("Closed source");
-                    ui.group(|ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.strong(name);
-                            ui.label(format!(
-                                "{origin}: {}!{} → {}!{}",
-                                link["sourceSheet"].as_str().unwrap_or(""),
-                                link["sourceCell"].as_str().unwrap_or(""),
-                                link["targetSheet"].as_str().unwrap_or(""),
-                                link["targetCell"].as_str().unwrap_or("")
-                            ));
-                        });
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(format!("Status: {status}"));
-                            if ui.button("Refresh").clicked() {
-                                app.run_or_alert("workspace.tensorRefresh", json!({"name":name}));
-                            }
-                            if ui.button("Disconnect (keep values)").clicked() {
-                                app.run_or_alert("workspace.tensorUnlink", json!({"name":name}));
-                            }
-                        });
-                    });
-                }
+    ui.label("Native JSON retains link metadata. Reconnect explicitly after reopening; automatic refresh uses only open workbooks.");
+    let mut source = d.values.get("sourceDoc").and_then(Json::as_u64).unwrap_or(0);
+    if !sources.iter().any(|x| x.0 == source) {
+        source = sources.first().map_or(0, |x| x.0);
+    }
+    if !sources.is_empty() {
+        let title = sources.iter().find(|x| x.0 == source).map(|x| x.1.as_str()).unwrap_or("");
+        egui::ComboBox::from_id_salt("source_document").selected_text(title).show_ui(ui, |ui| {
+            for (id, title, _) in &sources {
+                ui.selectable_value(&mut source, *id, title);
             }
         });
-    } else {
-        ui.label("Link status unavailable.");
     }
+    set(d, "sourceDoc", json!(source));
+    let mut replace_source = d.values.get("replaceSource").and_then(Json::as_bool).unwrap_or(false);
+    ui.checkbox(&mut replace_source, "Allow replacing the saved source path when reconnecting");
+    set(d, "replaceSource", json!(replace_source));
+    show_workspace_links(app, ui, d, &sources, source, replace_source);
     ui.separator();
     ui.strong("Connect another open workbook");
     if sources.is_empty() {
@@ -388,17 +436,6 @@ pub(super) fn workspace(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &
         close(ui, open);
         return;
     }
-    let mut source = d.values.get("sourceDoc").and_then(Json::as_u64).unwrap_or(0);
-    if !sources.iter().any(|x| x.0 == source) {
-        source = sources[0].0;
-    }
-    let title = sources.iter().find(|x| x.0 == source).map(|x| x.1.as_str()).unwrap_or("");
-    egui::ComboBox::from_id_salt("source_document").selected_text(title).show_ui(ui, |ui| {
-        for (id, title, _) in &sources {
-            ui.selectable_value(&mut source, *id, title);
-        }
-    });
-    set(d, "sourceDoc", json!(source));
     if let Some((_, _, sheets)) = sources.iter().find(|x| x.0 == source) {
         sheet_choice(ui, d, "sourceSheet", "Source worksheet", sheets);
     }
@@ -415,7 +452,7 @@ pub(super) fn workspace(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &
             }),
         );
     }
-    ui.label("Only open workbooks can be linked. Link metadata lasts for this session.");
+    ui.label("Only open workbooks can be linked. Native JSON stores the source path; auto refresh permission is session-only.");
     close(ui, open);
 }
 

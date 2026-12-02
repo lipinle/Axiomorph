@@ -31,7 +31,7 @@ concurrency:
 jobs:
   plan:
     name: Select validation shards
-    if: github.repository == 'lipinle/Axiomorph' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-phase9]') || contains(github.event.head_commit.message, '[validate-phase9-bench]') || contains(github.event.head_commit.message, '[validate-memory]') || contains(github.event.head_commit.message, '[validate-rustfmt]') || contains(github.event.head_commit.message, '[validate-phase11]') || contains(github.event.head_commit.message, '[validate-phase11-fix]') || contains(github.event.head_commit.message, '[validate-phase11-auto]'))
+    if: github.repository == 'lipinle/Axiomorph' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-phase9]') || contains(github.event.head_commit.message, '[validate-phase9-bench]') || contains(github.event.head_commit.message, '[validate-memory]') || contains(github.event.head_commit.message, '[validate-rustfmt]') || contains(github.event.head_commit.message, '[validate-phase11]') || contains(github.event.head_commit.message, '[validate-phase11-fix]') || contains(github.event.head_commit.message, '[validate-phase11-auto]') || contains(github.event.head_commit.message, '[validate-phase12]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -109,6 +109,8 @@ jobs:
               message = os.environ["MESSAGE"]
               if "[validate-rustfmt]" in message:
                   requested = ["rustfmt"]
+              elif "[validate-phase12]" in message:
+                  requested = build + ["regression-core", "regression-xlsx", "regression-calc", "regression-engine", "regression-ui", "regression-desktop", "regression-cli-mcp", "regression-data"] + clippy + ["rustfmt", "benchmark-gc"]
               elif "[validate-phase11-auto]" in message:
                   requested = build + ["regression-calc", "regression-engine", "regression-ui", "regression-desktop", "regression-cli-mcp"] + clippy + ["rustfmt"]
               elif "[validate-phase11-fix]" in message:

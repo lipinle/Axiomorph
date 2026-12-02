@@ -267,7 +267,7 @@ fn sheet_text_bytes(sheet: &gridcraft_model::Sheet) -> usize {
 }
 
 fn history_retained_bytes(older: &Workbook, newer: &Workbook) -> usize {
-    let mut bytes = std::mem::size_of::<Workbook>();
+    let mut bytes = std::mem::size_of::<Workbook>().saturating_add(older.tensor_link_metadata_bytes());
     for (index, sheet) in older.sheets.iter().enumerate() {
         // Moving or inserting sheets must not charge unchanged sheets at a new index.
         if newer.sheets.iter().any(|next| Arc::ptr_eq(sheet, next)) {

@@ -193,6 +193,7 @@ impl Workbook {
             || self.vba_project.is_some()
             || !self.macros_unread.is_empty()
             || self.sheets.iter().any(|sheet| sheet.preserved.is_some())
+            || !self.valid_tensor_links()
             || !traceable_workbook(self)
         {
             return None;

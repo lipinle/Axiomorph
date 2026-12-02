@@ -245,6 +245,47 @@ pub struct PhoneticString {
     pub props: Option<PhoneticProps>,
 }
 
+/// Native JSON tensor snapshot metadata. No session UID or automatic-refresh permission is saved.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TensorLinkRecord {
+    pub source_path: Option<String>,
+    pub source_sheet: String,
+    pub source_cell: gridcraft_core::CellRef,
+    pub target_sheet: String,
+    pub target_cell: gridcraft_core::CellRef,
+    pub alias: String,
+    pub name_formula: String,
+    pub snapshot: gridcraft_core::Value,
+}
+
+pub const MAX_TENSOR_LINKS: usize = 32;
+
+fn deserialize_tensor_links<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<TensorLinkRecord>, D::Error> {
+    struct BoundedLinks;
+
+    impl<'de> serde::de::Visitor<'de> for BoundedLinks {
+        type Value = Vec<TensorLinkRecord>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "at most {MAX_TENSOR_LINKS} native tensor links")
+        }
+
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+            let mut links = Vec::new();
+            while links.len() < MAX_TENSOR_LINKS {
+                let Some(link) = seq.next_element()? else { return Ok(links) };
+                links.push(link);
+            }
+            if seq.next_element::<serde::de::IgnoredAny>()?.is_some() {
+                return Err(serde::de::Error::custom("native tensor link budget exceeded"));
+            }
+            Ok(links)
+        }
+    }
+
+    deserializer.deserialize_seq(BoundedLinks)
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Workbook {
     pub sheets: Vec<Arc<Sheet>>,
@@ -252,6 +293,8 @@ pub struct Workbook {
     /// Immutable numerical objects referenced by short AXT2 cell values; persisted in native JSON.
     #[serde(default, skip_serializing_if = "crate::TensorStore::is_empty")]
     pub tensors: crate::TensorStore,
+    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "deserialize_tensor_links")]
+    pub tensor_links: Vec<TensorLinkRecord>,
     pub styles: StyleTable,
     pub theme: Theme,
     pub date_system: DateSystem,
@@ -618,12 +661,65 @@ impl Workbook {
         }
     }
 
+    /// Validate the bounded inert metadata, not the availability of the source or destination.
+    /// A changed/deleted destination remains a disconnected snapshot rather than being overwritten.
+    pub fn valid_tensor_links(&self) -> bool {
+        use gridcraft_core::{MAX_COLS, MAX_ROWS, TENSOR_REFERENCE_PREFIX};
+        use std::collections::HashSet;
+        let mut names = HashSet::new();
+        let mut cells = HashSet::new();
+        self.tensor_links.len() <= MAX_TENSOR_LINKS
+            && self.tensor_links.iter().all(|link| {
+                link.source_path.as_ref().is_none_or(|p| !p.is_empty() && p.len() <= 4096 && !p.chars().any(char::is_control))
+                    && !link.source_sheet.is_empty()
+                    && link.source_sheet.len() <= 1024
+                    && !link.target_sheet.is_empty()
+                    && link.target_sheet.len() <= 1024
+                    && link.source_cell.row < MAX_ROWS
+                    && link.source_cell.col < MAX_COLS
+                    && link.target_cell.row < MAX_ROWS
+                    && link.target_cell.col < MAX_COLS
+                    && !link.alias.is_empty()
+                    && link.alias.len() <= 64
+                    && link.alias.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+                    && link.alias.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                    && link.name_formula
+                        == format!(
+                            "{}!${}${}",
+                            gridcraft_formula::quote_sheet(&link.target_sheet),
+                            gridcraft_core::col_to_letters(link.target_cell.col),
+                            link.target_cell.row + 1
+                        )
+                    && link.snapshot.as_text().is_some_and(|key| {
+                        key.len() <= 65_536
+                            && (key.starts_with("AXT1|") || (key.starts_with(TENSOR_REFERENCE_PREFIX) && self.tensors.get(key).is_some()))
+                    })
+                    && names.insert(link.alias.to_ascii_lowercase())
+                    && cells.insert((link.target_sheet.to_ascii_lowercase(), link.target_cell))
+            })
+    }
+
+    /// Conservative memory charge for independently cloned metadata and shared snapshot strings.
+    pub fn tensor_link_metadata_bytes(&self) -> usize {
+        let base = self.tensor_links.capacity().saturating_mul(std::mem::size_of::<TensorLinkRecord>());
+        self.tensor_links.iter().fold(base, |bytes, link| {
+            bytes
+                .saturating_add(link.source_path.as_ref().map_or(0, String::capacity))
+                .saturating_add(link.source_sheet.capacity())
+                .saturating_add(link.target_sheet.capacity())
+                .saturating_add(link.alias.capacity())
+                .saturating_add(link.name_formula.capacity())
+                .saturating_add(link.snapshot.as_text().map_or(0, str::len))
+        })
+    }
+
     /// A new workbook with one sheet, "Sheet1".
     pub fn new() -> Workbook {
         Workbook {
             sheets: vec![Arc::new(Sheet::new("Sheet1"))],
             names: vec![],
             tensors: crate::TensorStore::default(),
+            tensor_links: Vec::new(),
             styles: StyleTable::default(),
             theme: Theme::default(),
             date_system: DateSystem::D1900,

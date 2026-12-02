@@ -291,6 +291,9 @@ fn workbook_view_attrs(wb: &Workbook) -> String {
 /// Writes the workbook for the file `book_name` (a bare file name). A PivotChart is bound to its
 /// PivotTable in Excel only when its link starts with the workbook in brackets.
 fn validate_xlsx_workbook(wb: &Workbook) -> Result<(), IoError> {
+    if !wb.tensor_links.is_empty() {
+        return Err(IoError::Format("Native tensor links require a native JSON workbook".into()));
+    }
     if wb.sheets.is_empty() {
         return Err(IoError::Format("a workbook needs at least one sheet".into()));
     }

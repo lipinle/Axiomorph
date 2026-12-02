@@ -207,6 +207,20 @@ impl SheetApp {
         }
         // Files read asynchronously (web file picker, dropped files).
         self.poll_async_opens();
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.background_edits_enabled
+            && !self.background_calc.is_running()
+            && self.editor.is_none()
+            && self.text_box_editor.is_none()
+            && self.dialog.is_none()
+            && self.session.mode == gridcraft_engine::Mode::Ready
+        {
+            match self.background_calc.start_auto_refresh(&mut self.session) {
+                Ok(true) => ctx.request_repaint_after(std::time::Duration::from_millis(25)),
+                Ok(false) => {}
+                Err(error) => self.toast = Some((format!("Tensor auto refresh paused: {error}"), now_ms())),
+            }
+        }
         self.autosave(ctx);
         self.update_title(ctx);
         self.request_hidden_paint(ctx);
