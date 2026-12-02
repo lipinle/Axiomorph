@@ -99,9 +99,7 @@ fn record_matches(d: &DocState, r: &TensorLinkRecord) -> bool {
     let mut names = d.wb.names.iter().filter(|n| n.name.eq_ignore_ascii_case(&r.alias));
     let name_matches = names.next().is_some_and(|n| n.scope.is_none() && n.formula == r.name_formula);
     let name_ok = name_matches && names.next().is_none() && d.wb.table(&r.alias).is_none();
-    let payload_ok = r.snapshot.as_text().is_some_and(|key| {
-        d.wb.tensors.get(key).is_some() || gridcraft_functions::valid_tensor_payload(key)
-    });
+    let payload_ok = r.snapshot.as_text().is_some_and(|key| d.wb.tensors.get(key).is_some() || gridcraft_functions::valid_tensor_payload(key));
     name_ok && payload_ok && sh.cell(r.target_cell).is_some_and(|c| c.formula.is_none() && c.py.is_none() && c.value == r.snapshot)
 }
 

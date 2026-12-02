@@ -348,9 +348,9 @@ impl<'de> Deserialize<'de> for TensorStore {
                 let store = TensorStore::default();
                 let mut remaining = MAX_STORE_ELEMENTS;
                 while let Some(key) = map.next_key::<String>()? {
-                    let valid_key = key.strip_prefix(TENSOR_REFERENCE_PREFIX).is_some_and(|digest| {
-                        digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-                    });
+                    let valid_key = key
+                        .strip_prefix(TENSOR_REFERENCE_PREFIX)
+                        .is_some_and(|digest| digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
                     if !valid_key || store.len() >= MAX_STORE_OBJECTS || store.get(&key).is_some() {
                         return Err(de::Error::custom("invalid, duplicate or excessive tensor entries"));
                     }

@@ -897,11 +897,7 @@ mod fuel_tests {
     #[test]
     fn tensor_output_budget_is_reserved_before_kernels_run() {
         let wb = Workbook::new();
-        let formulas = [
-            "=TENSOR.FULL(\"100,100\",1)",
-            "=TENSOR.IDENTITY(100)",
-            "=TENSOR.BROADCAST(1,\"100,100\")",
-        ];
+        let formulas = ["=TENSOR.FULL(\"100,100\",1)", "=TENSOR.IDENTITY(100)", "=TENSOR.BROADCAST(1,\"100,100\")"];
         for formula in formulas {
             let (v, left) = eval_work(wb.clone(), 80_000, formula);
             assert!(is_calc(&v), "{formula}: {v:?}");

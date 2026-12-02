@@ -328,7 +328,10 @@ pub fn encode_npz(tensors: &[(&str, &Tensor)]) -> Result<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{central_directory_bounds, decode_npy, decode_npy_limited, decode_npy_reader, decode_npz, decode_npz_limited, encode_npy, encode_npz, header_fields};
+    use super::{
+        central_directory_bounds, decode_npy, decode_npy_limited, decode_npy_reader, decode_npz, decode_npz_limited, encode_npy, encode_npz,
+        header_fields,
+    };
     use crate::{Tensor, TensorError};
 
     #[test]
@@ -434,7 +437,7 @@ mod tests {
             "0000000080010000000073616d706c652e6e7079504b0506000000000100010038000000cc000000",
             "0000",
         );
-        let bytes: Vec<u8> = hex.as_bytes().chunks_exact(2).map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap()).collect();
+        let bytes: Vec<u8> = hex.as_bytes().as_chunks::<2>().0.iter().map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap()).collect();
         let decoded = decode_npz(&bytes).unwrap();
         assert_eq!(decoded.len(), 1);
         assert_eq!(decoded[0].0, "sample");
