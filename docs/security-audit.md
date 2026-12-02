@@ -31,3 +31,25 @@ Targeted lockfile changes, checked against the crates.io index:
 url 2.5.9 raises form_urlencoded's minimum to 1.2.3; that release requires percent-encoding ^2.3.2, already locked at 2.3.2. Normal dependency names, optionality, target selection and feature definitions match the previous releases. tokio 1.53.3 is the smallest patched release in the existing minor line; pin-project-lite 0.2.18 is also yanked, so choose 0.2.19. No manifest or app code changes. These are targeted manual lockfile edits pending Cargo resolution and affected runtime regression checks.
 
 The follow-up security job populates the registry index via `cargo fetch --locked` (no project build), retains the exact advisory database revision, and rejects incomplete yanked lookups in addition to the strict audit exit status. Do not suppress the six maintenance warnings: they are not confirmed exploitable vulnerabilities, and replacing these shared dependencies requires reviewing their direct and transitive owners and compatibility. Record dispositions before release. The next report and all archive/source findings remain pending.
+
+## Second audit and remaining registry yanks
+
+[Run 46932574872](https://github.com/lipinle/Axiomorph/actions/runs/46932574872) on `2c1328c88767fd74e272636694ab334ab2bbaab0` successfully completed locked fetch and scanned 853 packages against 1,596 advisories, with no missing-index lookup diagnostics in the retrieved report. No vulnerability or unsound finding remained. The strict gate failed on six unmaintained warnings and two newly visible yanks. The previous url, tokio and pin-project-lite findings did not recur. This is known-advisory evidence, not proof of vulnerability absence.
+
+Narrow follow-up updates, checked against crates.io metadata:
+- async-executor: 1.14.0 -> 1.14.1; checksum `f426a31126c735126297bc5ea7a521263c9faff4f63ca415267ee625651c4f37`; non-yanked at review.
+- clipboard-win: 5.4.1 -> 5.4.2; checksum `39ed3668f121a65e4ce95efeba22ad1f8ad6c6628397a5dd773118514a5e1804`; non-yanked at review.
+Both preserve normal/build dependency requirements and feature definitions. async-executor is selected by accesskit_unix 0.24.0 (^1.5.0) and zbus 5.19.0 (^1.11.0). clipboard-win is selected by arboard 3.7.0 (^5.3.1, Windows only). No manifest change; full locked fetch and audit are pending. Windows clipboard runtime validation remains separate.
+
+### Unmaintained dependency ownership (not an exception or waiver)
+
+| Package | Direct reverse dependencies / boundary | Disposition |
+| --- | --- | --- |
+| chrono | gridcraft and gridcraft-core; craft-drawingml, craft-i18n, craft-update; sigstore components | Core date/time semantics and pinned upstream compatibility. Replacement is a cross-layer migration, not a lockfile patch. Preserve Excel/date round trips, leap-year and timezone behavior in any migration. |
+| paste | gemm family and pulp, through faer/faer-traits/qd | Compile-time macro dependency in numerical backend. Do not replace the CPU linear algebra backend merely to silence a maintenance warning; evaluate maintained upstream versions and numerical/performance parity. |
+| proc-macro-error | fmt-derive-proc -> fmt-derive -> winprint | Compile-time dependency in printing chain. Review both pinned winprint revisions and maintained macro alternatives before touching Windows packaging. |
+| zbus_names | atspi-common, zbus, zbus_macros, zbus_xml | Linux desktop IPC/accessibility dependency family. |
+| zvariant | accesskit_atspi_common, atspi-common, zbus, zbus-lockstep, zbus-lockstep-macros, zbus_macros, zbus_names, zbus_xml | Shared serialization/IPC family. |
+| zvariant_derive | zvariant | Proc macro coupled to runtime version. |
+
+The zbus family is used by accesskit, atspi, craft-platform, gridcraft-ui-egui and xcap. These entries have no patched upgrade in the recorded advisory report; the exact locked reverse-dependency inventory is not a target-specific runtime call graph. Do not invent a replacement, disable accessibility/clipboard, remove numerical support or silently ignore warnings. All six are open maintenance risks; a maintainer-approved migration or documented risk acceptance is required before stable release. No acceptance or advisory ignore is recorded here. Affected validation after the combined registry patches must cover native desktop startup, IPC/accessibility, network/update boundaries, and Windows clipboard where supported; earlier build/benchmark evidence predates these dependency changes. Archive and source findings above remain open.
