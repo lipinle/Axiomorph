@@ -8493,3 +8493,25 @@ fn a_refused_cut_paste_leaves_the_cut_to_paste_plainly() {
     s.execute("edit.paste", json!({})).unwrap();
     assert_eq!((v(&s, "E1"), v(&s, "C3"), v(&s, "D3")), (Value::Empty, Value::Number(1.0), Value::Number(2.0)));
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn frozen_tensor_registry_and_gc_policy_agree() {
+    use gridcraft_model::{Cell, Formula, Workbook};
+    use std::sync::Arc;
+
+    let specs: Vec<_> = gridcraft_functions::all().iter().filter(|s| s.name == "TENSOR" || s.name.starts_with("TENSOR.")).collect();
+    assert_eq!(specs.len(), 49, "feature freeze: review registry and GC together");
+    let mut wb = Workbook::new();
+    let dead = wb.tensors.insert(Arc::new(gridcraft_core::TensorBuffer::new(vec![1], vec![7.]).unwrap())).unwrap();
+    let at = CellRef::new(0, 0);
+    for spec in specs {
+        // GC assesses syntax, not evaluation or argument types.
+        let formula = format!("={}({})", spec.name, vec!["1"; spec.min_args].join(","));
+        wb.sheet_mut(0).unwrap().cells.set(at, Cell::formula(Formula::new(&formula)));
+        assert_eq!(wb.tensor_gc_roots(&[]), Some(std::collections::BTreeSet::new()), "{}", spec.name);
+    }
+    wb.sheet_mut(0).unwrap().cells.set(at, Cell::formula(Formula::new("=TENSOR.UNREVIEWED(1)")));
+    assert!(wb.tensor_gc_roots(&[]).is_none());
+    assert!(wb.tensors.get(&dead).is_some());
+}

@@ -505,18 +505,21 @@ mod tests {
     fn dropping_pending_job_releases_staged_payload_and_requests_cancel() {
         let session = session();
         let mut calc = ready(&session).unwrap();
-        let job = calc.job.take().unwrap();
+        let job = calc.job.as_mut().unwrap();
         let token = job.cancelled.clone();
         let result = job.receiver.try_recv().unwrap();
         let WorkerResult::Complete(result) = result else { panic!("expected completed calculation") };
-        let (_, wb) = *result;
+        let (state, wb) = *result;
         let data = Arc::new(gridcraft_core::TensorBuffer::new(vec![2], vec![11., 12.]).unwrap());
         let weak = Arc::downgrade(&data);
         wb.tensors.insert(data).unwrap();
+        let (sender, receiver) = mpsc::channel();
+        assert!(sender.send(WorkerResult::Complete(Box::new((state, wb)))).is_ok());
+        job.receiver = receiver;
+        drop(sender);
         assert!(weak.upgrade().is_some());
-        drop(wb);
+        drop(calc);
         assert!(weak.upgrade().is_none());
-        drop(job);
         assert!(token.load(Ordering::Acquire));
     }
 
