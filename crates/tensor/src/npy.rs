@@ -437,7 +437,8 @@ mod tests {
             "0000000080010000000073616d706c652e6e7079504b0506000000000100010038000000cc000000",
             "0000",
         );
-        let bytes: Vec<u8> = hex.as_bytes().as_chunks::<2>().0.iter().map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap()).collect();
+        let pairs = hex.as_bytes().as_chunks::<2>().0;
+        let bytes: Vec<u8> = pairs.iter().map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap()).collect();
         let decoded = decode_npz(&bytes).unwrap();
         assert_eq!(decoded.len(), 1);
         assert_eq!(decoded[0].0, "sample");
