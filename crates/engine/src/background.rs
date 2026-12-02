@@ -99,6 +99,7 @@ fn within_input_budget(wb: &Workbook, cancelled: &AtomicBool) -> bool {
             return false;
         }
         bytes = bytes.saturating_add(sheet.cells.retained_bytes_against(&empty));
+        bytes = bytes.saturating_add(crate::sheet_text_bytes(sheet));
         if bytes > MAX_CELL_BYTES {
             return false;
         }
@@ -124,7 +125,7 @@ fn stage_recalc(source: &Workbook, seed: &Calc, token: &AtomicBool, pins: &[Stri
         return WorkerResult::Cancelled;
     }
     let pin_refs: Vec<&str> = pins.iter().map(String::as_str).collect();
-    if let Some(roots) = wb.tensor_gc_roots(&pin_refs) {
+    if let Some(roots) = wb.tensor_gc_roots_until(&pin_refs, &stopped) {
         let _ = wb.tensors.retain_reachable(&roots);
     }
     if !within_input_budget(&wb, token) {
@@ -186,13 +187,16 @@ fn stage_edit(source: &Workbook, mut seed: Calc, context: EditContext, command: 
             }
         })
         .collect();
-    if let Some(roots) = doc.wb.tensor_gc_roots(&pin_refs) {
+    if let Some(roots) = doc.wb.tensor_gc_roots_until(&pin_refs, &stopped) {
         let _ = Arc::make_mut(&mut doc.wb).tensors.retain_reachable(&roots);
     }
     if !within_input_budget(&doc.wb, &token) {
         return if stopped() { WorkerResult::Cancelled } else { WorkerResult::Refused };
     }
     let retained_bytes = crate::history_retained_bytes(source, &doc.wb);
+    if stopped() {
+        return WorkerResult::Cancelled;
+    }
     WorkerResult::Edited(Box::new(Edited { calc: doc.calc, wb: doc.wb, selection: doc.selection, retained_bytes }))
 }
 
@@ -495,6 +499,25 @@ mod tests {
                 receiver,
             }),
         })
+    }
+
+    #[test]
+    fn dropping_pending_job_releases_staged_payload_and_requests_cancel() {
+        let session = session();
+        let mut calc = ready(&session).unwrap();
+        let job = calc.job.take().unwrap();
+        let token = job.cancelled.clone();
+        let result = job.receiver.try_recv().unwrap();
+        let WorkerResult::Complete(result) = result else { panic!("expected completed calculation") };
+        let (_, wb) = *result;
+        let data = Arc::new(gridcraft_core::TensorBuffer::new(vec![2], vec![11., 12.]).unwrap());
+        let weak = Arc::downgrade(&data);
+        wb.tensors.insert(data).unwrap();
+        assert!(weak.upgrade().is_some());
+        drop(wb);
+        assert!(weak.upgrade().is_none());
+        drop(job);
+        assert!(token.load(Ordering::Acquire));
     }
 
     #[test]

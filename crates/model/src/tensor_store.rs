@@ -479,6 +479,27 @@ mod tests {
     }
 
     #[test]
+    fn shared_clipboard_and_history_indexes_release_only_after_last_owner() {
+        let mut current = TensorStore::default();
+        let data = Arc::new(TensorBuffer::new(vec![4], vec![2.; 4]).unwrap());
+        let weak = Arc::downgrade(&data);
+        let key = current.insert(data).unwrap();
+        let history = current.clone();
+        let clipboard = TensorStore::default();
+        clipboard.import_referenced(&current, &key).unwrap();
+        let dest = TensorStore::default();
+        dest.import_referenced(&clipboard, &key).unwrap();
+        assert_eq!(current.retain_reachable(&BTreeSet::new()).unwrap(), 1);
+        assert_eq!(current.logical_payload_bytes(), 0);
+        drop(history);
+        drop(clipboard);
+        assert!(weak.upgrade().is_some());
+        assert_eq!(dest.logical_payload_bytes(), 32);
+        drop(dest);
+        assert!(weak.upgrade().is_none());
+    }
+
+    #[test]
     fn referenced_import_is_atomic_at_object_budget() {
         let source = TensorStore::default();
         let dest = TensorStore::default();

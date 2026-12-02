@@ -12,7 +12,8 @@ const KEY_LEN: usize = 69;
 // keep the entire pool: never make a decision using a partially scanned workbook.
 const MAX_SCAN_BYTES: usize = 64 * 1024 * 1024;
 
-struct Scan {
+struct Scan<'a> {
+    cancelled: &'a dyn Fn() -> bool,
     known: BTreeSet<String>,
     live: BTreeSet<String>,
     key: [u8; KEY_LEN],
@@ -20,9 +21,9 @@ struct Scan {
     bytes: usize,
 }
 
-impl Scan {
-    fn new(store: &TensorStore) -> Self {
-        Self { known: store.keys(), live: BTreeSet::new(), key: [0; KEY_LEN], len: 0, bytes: 0 }
+impl<'a> Scan<'a> {
+    fn new(store: &TensorStore, cancelled: &'a dyn Fn() -> bool) -> Self {
+        Self { cancelled, known: store.keys(), live: BTreeSet::new(), key: [0; KEY_LEN], len: 0, bytes: 0 }
     }
 
     fn feed(&mut self, b: u8) {
@@ -58,14 +59,23 @@ impl Scan {
     }
 }
 
-impl io::Write for Scan {
+impl io::Write for Scan<'_> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if (self.cancelled)() {
+            return Err(io::Error::other("tensor GC scan cancelled"));
+        }
         self.bytes = self.bytes.saturating_add(buf.len());
         if self.bytes > MAX_SCAN_BYTES {
             return Err(io::Error::other("tensor GC scan budget"));
         }
-        for &b in buf {
-            self.feed(b);
+        // A serializer can pass a large string in one write.
+        for chunk in buf.chunks(8192) {
+            if (self.cancelled)() {
+                return Err(io::Error::other("tensor GC scan cancelled"));
+            }
+            for &b in chunk {
+                self.feed(b);
+            }
         }
         Ok(buf.len())
     }
@@ -76,7 +86,7 @@ impl io::Write for Scan {
 }
 
 pub(crate) fn referenced_keys<T: Serialize>(store: &TensorStore, content: &T) -> Option<BTreeSet<String>> {
-    let mut scan = Scan::new(store);
+    let mut scan = Scan::new(store, &|| false);
     scan.scan(content)?;
     Some(scan.live)
 }
@@ -167,7 +177,7 @@ fn traceable(expr: &Expr, remaining: &mut usize) -> bool {
     safe
 }
 
-fn traceable_workbook(wb: &Workbook) -> bool {
+fn traceable_workbook(wb: &Workbook, cancelled: &dyn Fn() -> bool) -> bool {
     // These features can evaluate expressions outside the ordinary cell/name formula graph.
     // Do not guess which of their serialized fields are executable.
     if !wb.macros.is_empty() || !wb.macros_read.is_empty() {
@@ -175,7 +185,8 @@ fn traceable_workbook(wb: &Workbook) -> bool {
     }
     let mut remaining = 1_000_000usize;
     for sheet in &wb.sheets {
-        if !sheet.cond_formats.is_empty()
+        if cancelled()
+            || !sheet.cond_formats.is_empty()
             || !sheet.validations.is_empty()
             || !sheet.tables.is_empty()
             || !sheet.charts.is_empty()
@@ -186,7 +197,7 @@ fn traceable_workbook(wb: &Workbook) -> bool {
             return false;
         }
         for (_, cell) in sheet.cells.iter() {
-            if remaining == 0 || cell.py.is_some() {
+            if cancelled() || remaining == 0 || cell.py.is_some() {
                 return false;
             }
             remaining -= 1;
@@ -198,7 +209,7 @@ fn traceable_workbook(wb: &Workbook) -> bool {
         }
     }
     wb.names.iter().all(|name| {
-        if remaining == 0 {
+        if cancelled() || remaining == 0 {
             return false;
         }
         remaining -= 1;
@@ -212,17 +223,24 @@ impl Workbook {
     /// The caller must run this only after all temporary calculation values have been committed.
     /// Returns None if no sweep is needed or a complete scan cannot be made.
     pub fn tensor_gc_roots(&self, pins: &[&str]) -> Option<BTreeSet<String>> {
-        if self.tensors.is_empty()
+        self.tensor_gc_roots_until(pins, &|| false)
+    }
+
+    /// The same fail-closed root scan, with cooperative cancellation for staged work.
+    /// Never returns a partial root set when cancellation is observed.
+    pub fn tensor_gc_roots_until(&self, pins: &[&str], cancelled: &dyn Fn() -> bool) -> Option<BTreeSet<String>> {
+        if cancelled()
+            || self.tensors.is_empty()
             || self.preserved.is_some()
             || self.vba_project.is_some()
             || !self.macros_unread.is_empty()
             || self.sheets.iter().any(|sheet| sheet.preserved.is_some())
             || !self.valid_tensor_links()
-            || !traceable_workbook(self)
+            || !traceable_workbook(self, cancelled)
         {
             return None;
         }
-        let mut scan = Scan::new(&self.tensors);
+        let mut scan = Scan::new(&self.tensors, cancelled);
         // The shallow copy shares sheets/payloads. Never serialize the numerical pool itself.
         let mut metadata = self.clone();
         metadata.tensors = TensorStore::default();
@@ -234,6 +252,9 @@ impl Workbook {
             }
         }
         for &key in pins {
+            if cancelled() {
+                return None;
+            }
             if key.starts_with(TENSOR_REFERENCE_PREFIX) {
                 if !scan.known.contains(key) {
                     // The caller's root set is inconsistent with this index.
@@ -245,7 +266,7 @@ impl Workbook {
                 return None;
             }
         }
-        (scan.live.len() < scan.known.len()).then_some(scan.live)
+        (!cancelled() && scan.live.len() < scan.known.len()).then_some(scan.live)
     }
 }
 
@@ -362,6 +383,26 @@ mod tests {
         wb.sheet_mut(0).unwrap().cells.set(CellRef::new(30, 0), Cell::formula(Formula::new("=TENSOR.FUTURE(A1)")));
         let _ = add(&wb, 999.);
         assert!(wb.tensor_gc_roots(&[]).is_none());
+    }
+
+    #[test]
+    fn cancelled_gc_scan_never_supplies_partial_roots() {
+        let mut wb = Workbook::new();
+        let live = add(&wb, 1.);
+        let dead = add(&wb, 2.);
+        wb.sheet_mut(0).unwrap().cells.set(CellRef::new(0, 0), Cell::value(Value::from(live.clone())));
+        let calls = std::cell::Cell::new(0);
+        let stop = || {
+            calls.set(calls.get() + 1);
+            calls.get() >= 12
+        };
+        assert!(wb.tensor_gc_roots_until(&[], &stop).is_none());
+        assert!(calls.get() >= 12);
+        assert!(wb.tensors.get(&live).is_some());
+        assert!(wb.tensors.get(&dead).is_some());
+        let roots = wb.tensor_gc_roots(&[]).unwrap();
+        assert_eq!(roots, BTreeSet::from([live]));
+        assert_eq!(wb.tensors.retain_reachable(&roots).unwrap(), 1);
     }
 
     #[test]
