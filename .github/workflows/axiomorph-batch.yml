@@ -5,11 +5,11 @@ name: Axiomorph - Batch Validation
 # Exact shard names can be dispatched to retry only affected checks.
 # Phase 11 test-only fixes reuse the three targeted validation shards.
 # Automatic entry changes run the affected native, engine, calculation and UI shards.
+# Automation-only push: use one commit-message line [validate-checks] ["rustfmt", "regression-ui"]
+# The planner rejects malformed lists and unknown shard names. Unmarked pushes skip validation.
 on:
   push:
-    branches: [scientific-scope]
-    paths:
-      - .github/workflows/axiomorph-batch.yml
+    branches: [automation/axiomorph-24h]
   workflow_dispatch:
     inputs:
       checks:
@@ -26,12 +26,12 @@ permissions:
 
 concurrency:
   group: axiomorph-batch-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   plan:
     name: Select validation shards
-    if: github.repository == 'lipinle/Axiomorph' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-phase9]') || contains(github.event.head_commit.message, '[validate-phase9-bench]') || contains(github.event.head_commit.message, '[validate-memory]') || contains(github.event.head_commit.message, '[validate-rustfmt]') || contains(github.event.head_commit.message, '[validate-phase11]') || contains(github.event.head_commit.message, '[validate-phase11-fix]') || contains(github.event.head_commit.message, '[validate-phase11-auto]') || contains(github.event.head_commit.message, '[validate-phase12]'))
+    if: github.repository == 'lipinle/Axiomorph' && github.ref == 'refs/heads/automation/axiomorph-24h' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-phase9]') || contains(github.event.head_commit.message, '[validate-phase9-bench]') || contains(github.event.head_commit.message, '[validate-memory]') || contains(github.event.head_commit.message, '[validate-rustfmt]') || contains(github.event.head_commit.message, '[validate-phase11]') || contains(github.event.head_commit.message, '[validate-phase11-fix]') || contains(github.event.head_commit.message, '[validate-phase11-auto]') || contains(github.event.head_commit.message, '[validate-phase12]') || contains(github.event.head_commit.message, '[validate-checks]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -107,7 +107,15 @@ jobs:
                   raise SystemExit("checks must be a nonempty JSON list of names")
           else:
               message = os.environ["MESSAGE"]
-              if "[validate-rustfmt]" in message:
+              prefix = "[validate-checks]"
+              if prefix in message:
+                  lines = [line for line in message.splitlines() if line.startswith(prefix)]
+                  if len(lines) != 1 or message.count(prefix) != 1:
+                      raise SystemExit("Expected one explicit validation selection line")
+                  requested = json.loads(lines[0][len(prefix):].strip())
+                  if not isinstance(requested, list) or not requested or any(not isinstance(x, str) for x in requested):
+                      raise SystemExit("checks must be a nonempty JSON list of names")
+              elif "[validate-rustfmt]" in message:
                   requested = ["rustfmt"]
               elif "[validate-phase12]" in message:
                   requested = build + ["regression-core", "regression-xlsx", "regression-calc", "regression-engine", "regression-ui", "regression-desktop", "regression-cli-mcp", "regression-data"] + clippy + ["rustfmt", "benchmark-gc"]
