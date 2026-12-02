@@ -101,6 +101,33 @@ fn main() {
             5,
         );
     }
+    // Exercise the reordered-axis path and an explicit large temporary-payload case.
+    let x = Tensor::ones(&[128, 16, 128]).unwrap();
+    let y = Tensor::ones(&[128, 16, 128]).unwrap();
+    measure(
+        || {
+            let z = x.contract(&y, &[0, 1], &[0, 1]).unwrap();
+            assert_eq!(z.get(&[0, 0]).unwrap(), 2048.);
+            black_box(z);
+        },
+        "permuted_contract_128x16x128",
+        3,
+    );
+    drop(x);
+    drop(y);
+    let x = Tensor::ones(&[2048, 16]).unwrap();
+    let y = Tensor::ones(&[16, 2048]).unwrap();
+    measure(
+        || {
+            let z = x.matmul(&y).unwrap();
+            assert_eq!(z.get(&[2047, 2047]).unwrap(), 16.);
+            black_box(z);
+        },
+        "large_output_matmul_2048",
+        3,
+    );
+    drop(x);
+    drop(y);
     let a = Tensor::ones(&[8, 16, 16]).unwrap();
     let b = Tensor::ones(&[8, 16, 16]).unwrap();
     measure(

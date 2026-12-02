@@ -240,23 +240,39 @@ fn central_directory_bounds(bytes: &[u8]) -> Result<(usize, usize)> {
         if count > MAX_ARCHIVE_ENTRIES || size > MAX_CENTRAL_BYTES {
             return Err(TensorError::Budget);
         }
-        // Count actual headers before zip allocates its index; the EOCD count may lie.
-        let mut pos = offset;
-        for _ in 0..count {
-            let end = pos.checked_add(46).filter(|&end| end <= i).ok_or_else(invalid)?;
-            let record = bytes.get(pos..end).ok_or_else(invalid)?;
-            if &record[..4] != b"PK\x01\x02" {
-                return Err(invalid());
-            }
-            let length = |n| usize::from(u16::from_le_bytes([record[n], record[n + 1]]));
-            pos = end.checked_add(length(28) + length(30) + length(32)).filter(|&end| end <= i).ok_or_else(invalid)?;
-        }
-        if pos != i {
-            return Err(invalid());
-        }
+        validate_central_records(bytes, offset, i, count)?;
         return Ok((count, size));
     }
     Err(invalid())
+}
+
+// Count and validate raw central records before the ZIP library builds its index.
+fn validate_central_records(bytes: &[u8], mut pos: usize, end: usize, count: usize) -> Result<()> {
+    let mut seen: Vec<String> = Vec::with_capacity(count);
+    for _ in 0..count {
+        let fixed_end = pos.checked_add(46).filter(|&n| n <= end).ok_or_else(invalid)?;
+        let record = bytes.get(pos..fixed_end).ok_or_else(invalid)?;
+        if &record[..4] != b"PK\x01\x02" {
+            return Err(invalid());
+        }
+        let word = |n| usize::from(u16::from_le_bytes([record[n], record[n + 1]]));
+        // Only unencrypted stored and deflated entries, on this disk.
+        if word(8) & 1 != 0 || !matches!(word(10), 0 | 8) || word(34) != 0 {
+            return Err(invalid());
+        }
+        let name_end = fixed_end.checked_add(word(28)).filter(|&n| n <= end).ok_or_else(invalid)?;
+        let raw = std::str::from_utf8(&bytes[fixed_end..name_end]).map_err(|_| invalid())?;
+        let name = raw.strip_suffix(".npy").filter(|name| valid_name(name)).ok_or_else(invalid)?;
+        if seen.iter().any(|previous| previous.eq_ignore_ascii_case(name)) {
+            return Err(invalid());
+        }
+        seen.push(name.to_owned());
+        pos = name_end.checked_add(word(30) + word(32)).filter(|&n| n <= end).ok_or_else(invalid)?;
+    }
+    if pos != end {
+        return Err(invalid());
+    }
+    Ok(())
 }
 
 /// Encode a bounded named collection as a deflated NPZ archive.

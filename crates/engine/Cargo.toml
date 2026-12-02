@@ -38,6 +38,9 @@ unicode-segmentation = "=1.13.3"
 axiomorph-tensor = { workspace = true }
 tempfile = "=3.27.0"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 gridcraft-xlsx = { workspace = true, features = ["test-support"] }
 gridcraft-model = { workspace = true, features = ["test-support"] }

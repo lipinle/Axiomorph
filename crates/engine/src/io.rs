@@ -1053,13 +1053,19 @@ pub fn read_file(path: &str) -> Result<Vec<u8>> {
 pub(crate) fn read_file_limited(path: &str, maximum: u64) -> Result<Vec<u8>> {
     use std::io::Read;
     script_sandbox_check(path)?;
-    // Checked before opening: opening a FIFO nobody writes to blocks the calling (GUI) thread.
-    // shortcut: a FIFO swapped in between this check and the open still blocks; close that with
-    // O_NONBLOCK when the crate takes a libc dependency.
+    // Check before opening, and use O_NONBLOCK on Unix to close the FIFO replacement race.
+    // The descriptor is validated again before any reads.
     if !std::fs::metadata(path).map_err(|e| EngineError::Other(format!("{path}: {e}")))?.is_file() {
         return Err(EngineError::Other(format!("{path}: only regular files can be opened")));
     }
-    let f = std::fs::File::open(path).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
+    }
+    let f = opts.open(path).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
     // A symlink to an endless device reports length 0 but streams forever, so metadata
     // alone never bounds the read: require a real file and cap the bytes actually taken.
     if !f.metadata().map_err(|e| EngineError::Other(format!("{path}: {e}")))?.is_file() {
@@ -1067,7 +1073,7 @@ pub(crate) fn read_file_limited(path: &str, maximum: u64) -> Result<Vec<u8>> {
     }
     let declared = f.metadata().map_err(|e| EngineError::Other(format!("{path}: {e}")))?.len();
     if declared > maximum {
-        let message = if maximum == MAX_READ_BYTES { "files larger than 2 GB aren\'t supported".into() } else { format!("File exceeds the {maximum}-byte read limit") };
+        let message = if maximum == MAX_READ_BYTES { "files larger than 2 GB aren't supported".into() } else { format!("File exceeds the {maximum}-byte read limit") };
         return Err(EngineError::Other(message));
     }
     let mut buf = Vec::new();
@@ -1100,7 +1106,7 @@ pub(crate) fn write_new_file(path: &str, bytes: &[u8]) -> Result<()> {
     let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(fail)?;
     tmp.write_all(bytes).map_err(fail)?;
     tmp.as_file().sync_all().map_err(fail)?;
-    tmp.persist_noclobber(path).map_err(|e| fail(e.error))?;
+    drop(tmp.persist_noclobber(path).map_err(|e| fail(e.error))?);
     #[cfg(unix)]
     if let Ok(dir) = std::fs::File::open(parent) {
         let _ = dir.sync_all();

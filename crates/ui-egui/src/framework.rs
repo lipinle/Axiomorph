@@ -31,7 +31,7 @@ use crate::SheetApp;
 pub use craft_ui::shell::embed::before_ui;
 
 /// The id every OS window of the app carries, as the main window's builder sets it.
-const APP_ID: &str = "ai.storyteller.gridcraft";
+
 
 /// The scripts of the interface languages, for the font stack.
 static SCRIPTS: I18nScripts = I18nScripts;
@@ -43,7 +43,7 @@ fn ui_fonts() -> UiFonts<'static> {
 }
 
 fn install_with(ctx: &egui::Context, shell: ShellInfo, windows: Arc<dyn WindowSystem>) -> Result<(), String> {
-    let spec = craft_ui::InstallSpec::new(shell, windows).app_id(APP_ID);
+    let spec = craft_ui::InstallSpec::new(shell, windows).app_id(crate::channel::app_id());
     embed::install(ctx, spec, &ui_fonts()).map(drop).map_err(|error| format!("the UI runtime could not be installed: {error}"))
 }
 
@@ -66,8 +66,8 @@ pub fn install_headless(ctx: &egui::Context) {
 /// Who GridCraft is to the framework's dialogs (the update dialogs show its name and icon).
 pub(crate) fn host() -> Arc<Host> {
     Arc::new(
-        Host::builder(AppInfo { id: "gridcraft", name: "GridCraft", version: env!("CARGO_PKG_VERSION") })
-            .icon_png(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.gridcraft.png"))
+        Host::builder(AppInfo { id: "axiomorph", name: "Axiomorph", version: env!("CARGO_PKG_VERSION") })
+            .icon_png(include_bytes!("../../../assets/app-icon/axiomorph.png"))
             .build(),
     )
 }

@@ -250,11 +250,23 @@ fn tensor_file_target(s: &Session, p: &Json) -> Result<(usize, CellRef)> {
     Ok((si, cell(p, "cell")?))
 }
 
+fn ensure_import_destination(d: &DocState, si: usize, at: CellRef) -> Result<()> {
+    ensure_destination(d, si, at, true)?;
+    let sh = d.wb.sheet(si).ok_or_else(|| error("Destination sheet is missing"))?;
+    if sh.validations.iter().any(|v| v.ranges.iter().any(|r| r.contains(at))) {
+        return Err(error("Choose cells without data validation; tensor imports do not bypass validation"));
+    }
+    if d.wb.tensor_links.iter().any(|link| link.target_sheet.eq_ignore_ascii_case(&sh.name) && link.target_cell == at) {
+        return Err(error("Disconnect the existing tensor link before importing into its destination"));
+    }
+    Ok(())
+}
+
 fn import_tensor(s: &mut Session, p: &Json) -> Result<Json> {
     let (si, start) = tensor_file_target(s, p)?;
     let path = required(p, "path")?;
     let archive = tensor_file_kind(path)?;
-    ensure_destination(s.doc()?, si, start, true)?;
+    ensure_import_destination(s.doc()?, si, start)?;
     let bytes = crate::io::read_file_limited(path, MAX_NUMPY_FILE_BYTES)?;
     let tensors = if archive {
         axiomorph_tensor::decode_npz(&bytes).map_err(|e| error(e.to_string()))?
@@ -266,10 +278,10 @@ fn import_tensor(s: &mut Session, p: &Json) -> Result<Json> {
     let mut targets = Vec::with_capacity(tensors.len());
     for (i, _) in tensors.iter().enumerate() {
         let at = start.offset(i as i64, 0).ok_or_else(|| error("Tensor import exceeds the worksheet boundary"))?;
-        ensure_destination(s.doc()?, si, at, true)?;
+        ensure_import_destination(s.doc()?, si, at)?;
         let name_at = if archive {
             let name_at = at.offset(0, 1).ok_or_else(|| error("NPZ import needs one adjacent column for entry names"))?;
-            ensure_destination(s.doc()?, si, name_at, true)?;
+            ensure_import_destination(s.doc()?, si, name_at)?;
             Some(name_at)
         } else {
             None
@@ -316,7 +328,10 @@ fn export_tensor(s: &mut Session, p: &Json) -> Result<Json> {
         let value = sheet.value(cell);
         let data = value.as_text().and_then(|key| d.wb.tensors.get(key)).ok_or_else(|| error(format!("{} is not a native tensor cell", cell.a1())))?;
         let name = if count == 1 {
-            str_param(p, "name").unwrap_or("array").to_owned()
+            match str_param(p, "name") {
+                Some(name) => name.to_owned(),
+                None => "array".to_owned(),
+            }
         } else {
             let name_cell = cell.offset(0, 1).ok_or_else(|| error("NPZ export requires entry names in the next column"))?;
             sheet.value(name_cell).as_text().filter(|name| !name.is_empty()).ok_or_else(|| error("Missing NPZ entry name"))?.to_owned()
