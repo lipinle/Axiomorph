@@ -330,13 +330,9 @@ fn read_plain(name: &str, bytes: &[u8], csv_as_text: bool) -> Result<(Workbook, 
             }
             wb.styles.rebuild_index();
             if wb.sheets.is_empty() {
-                // The file's macros are read after this (`macros::load`), so they come along, and
-                // so do its text defaults: a save would otherwise lose them.
-                let macros = std::mem::take(&mut wb.macros_read);
-                let text_defaults = std::mem::take(&mut wb.text_defaults);
-                wb = Workbook::new();
-                wb.macros_read = macros;
-                wb.text_defaults = text_defaults;
+                // Restore the required sheet without discarding other native metadata.
+                wb.sheets.push(std::sync::Arc::new(Sheet::new("Sheet1")));
+                wb.set_active_sheet(0);
             }
             // The file's band placement and cell count are derived state: rebuild them from the
             // cells themselves, dropping what is outside the sheet grid (#1008).
@@ -1128,6 +1124,46 @@ pub(crate) fn write_new_file(path: &str, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
+/// Refuse symlinks (including dangling links), special files and metadata failures.
+#[cfg(not(target_arch = "wasm32"))]
+fn save_destination_metadata(path: &str) -> std::io::Result<Option<std::fs::Metadata>> {
+    use std::io::{Error, ErrorKind};
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_file() => Ok(Some(meta)),
+        Ok(_) => Err(Error::new(ErrorKind::InvalidInput, "save destination must be a regular file, not a symlink or special file")),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// Best-effort recheck before publication; not a lock against concurrent directory changes.
+#[cfg(not(target_arch = "wasm32"))]
+fn check_save_destination(path: &str, prior: Option<&std::fs::Metadata>) -> std::io::Result<()> {
+    let current = save_destination_metadata(path)?;
+    let unchanged = match (prior, current.as_ref()) {
+        (None, None) => true,
+        (Some(old), Some(new)) => {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                old.dev() == new.dev()
+                    && old.ino() == new.ino()
+                    && old.len() == new.len()
+                    && old.mtime() == new.mtime()
+                    && old.mtime_nsec() == new.mtime_nsec()
+                    && old.ctime() == new.ctime()
+                    && old.ctime_nsec() == new.ctime_nsec()
+            }
+            #[cfg(not(unix))]
+            {
+                old.len() == new.len() && old.modified()? == new.modified()? && old.permissions().readonly() == new.permissions().readonly()
+            }
+        }
+        _ => false,
+    };
+    if unchanged { Ok(()) } else { Err(std::io::Error::other("save destination changed while writing")) }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 pub fn write_file(path: &str, bytes: &[u8]) -> Result<()> {
     use std::io::Write;
@@ -1138,7 +1174,7 @@ pub fn write_file(path: &str, bytes: &[u8]) -> Result<()> {
     // link's target; and it inherits the destination's access restrictions, so saving a
     // private workbook doesn't widen who can read it.
     let tmp = format!("{path}.sctmp");
-    let prior_meta = std::fs::metadata(path).ok();
+    let prior_meta = save_destination_metadata(path).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
     let prior = prior_meta.as_ref().map(std::fs::Metadata::permissions);
     let mut opts = std::fs::OpenOptions::new();
     opts.write(true).create_new(true);
@@ -1186,7 +1222,7 @@ pub fn write_file(path: &str, bytes: &[u8]) -> Result<()> {
         EngineError::Other(format!("{path}: {e}"))
     })?;
     drop(f);
-    std::fs::rename(&tmp, path).map_err(|e| {
+    check_save_destination(path, prior_meta.as_ref()).and_then(|()| std::fs::rename(&tmp, path)).map_err(|e| {
         // A write or rename that fails (full disk, the workbook locked by another app) leaves
         // no temporary file beside the user's workbook.
         let _ = std::fs::remove_file(&tmp);

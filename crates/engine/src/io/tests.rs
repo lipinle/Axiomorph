@@ -1103,8 +1103,7 @@ fn the_merge_index_holds_a_bounded_number_of_cells() {
 
 #[test]
 fn json_without_sheets_keeps_its_text_defaults() -> std::result::Result<(), Box<dyn std::error::Error>> {
-    // Saved and opened as GridCraft JSON, with the sheet list emptied in between: the reset to a
-    // new workbook carries the text defaults across with the macros.
+    // Recover the missing sheet while retaining the native workbook metadata.
     let mut saved = Workbook::new();
     saved.text_defaults.asian = gridcraft_model::ScriptDefault {
         language: Some("ja".into()),
@@ -1113,6 +1112,9 @@ fn json_without_sheets_keeps_its_text_defaults() -> std::result::Result<(), Box<
         ..Default::default()
     };
     saved.macros.push(gridcraft_model::Macro { name: "Totals".into(), ..Default::default() });
+    saved.calc.iterative = true;
+    saved.custom_lists.push(vec!["หนึ่ง".into(), "สอง".into()]);
+    saved.set_active_sheet(7);
     let mut v: serde_json::Value = serde_json::from_slice(&save_bytes(&saved, "book.json")?)?;
     v["sheets"] = serde_json::json!([]);
     let (wb, warnings) = open_bytes("book.json", v.to_string().as_bytes())?;
@@ -1120,6 +1122,9 @@ fn json_without_sheets_keeps_its_text_defaults() -> std::result::Result<(), Box<
     assert!(!wb.sheets.is_empty(), "a workbook without sheets opens as a new one");
     assert_eq!(wb.text_defaults, saved.text_defaults);
     assert_eq!(wb.macros, saved.macros);
+    assert_eq!(wb.calc, saved.calc);
+    assert_eq!(wb.custom_lists, saved.custom_lists);
+    assert_eq!(wb.active_sheet(), 0);
     Ok(())
 }
 
@@ -1150,6 +1155,11 @@ fn native_tensor_file_roundtrip_and_failed_save_preservation() {
     assert_eq!(data.shape(), &[2, 3]);
     assert!(data.values().iter().zip(&values).all(|(a, b)| a.to_bits() == b.to_bits()));
     assert!(save_bytes(&opened, "tensor.xlsx").is_err());
+    assert!(open_bytes(path, &original[..original.len() - 1]).is_err());
+    let mut trailing = original.clone();
+    trailing.extend_from_slice(b"{}");
+    assert!(open_bytes(path, &trailing).is_err());
+    assert_eq!(read_file(path).unwrap(), original);
 
     let tmp = dir.path().join("tensor.json.sctmp");
     std::fs::write(&tmp, b"occupied").unwrap();
@@ -1170,4 +1180,44 @@ fn native_tensor_workbook_without_sheets_is_refused() {
     // Construct the invalid native document without the save guard.
     let raw = crate::macros::json_bytes(&wb).unwrap();
     assert!(open_bytes("tensor.json", &raw).is_err());
+}
+
+#[cfg(all(not(target_arch = "wasm32"), unix))]
+#[test]
+fn save_refuses_existing_and_dangling_destination_symlinks() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("original.json");
+    std::fs::write(&target, b"original").unwrap();
+    let link = dir.path().join("alias.json");
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    assert!(write_file(link.to_str().unwrap(), b"replacement").is_err());
+    assert_eq!(std::fs::read(&target).unwrap(), b"original");
+    assert_eq!(std::fs::read_link(&link).unwrap(), target);
+    assert!(!dir.path().join("alias.json.sctmp").exists());
+
+    let missing = dir.path().join("missing.json");
+    let dangling = dir.path().join("dangling.json");
+    std::os::unix::fs::symlink(&missing, &dangling).unwrap();
+    assert!(write_file(dangling.to_str().unwrap(), b"replacement").is_err());
+    assert_eq!(std::fs::read_link(&dangling).unwrap(), missing);
+    assert!(!missing.exists());
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn destination_recheck_and_new_file_publication_preserve_existing_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join("tensor.npy");
+    let path = dest.to_str().unwrap();
+    let missing = super::save_destination_metadata(path).unwrap();
+    assert!(missing.is_none());
+    super::write_new_file(path, b"first").unwrap();
+    assert!(super::check_save_destination(path, missing.as_ref()).is_err());
+    let prior = super::save_destination_metadata(path).unwrap();
+    assert!(super::check_save_destination(path, prior.as_ref()).is_ok());
+    assert!(super::write_new_file(path, b"second").is_err());
+    assert_eq!(std::fs::read(&dest).unwrap(), b"first");
+    std::fs::write(&dest, b"changed length").unwrap();
+    assert!(super::check_save_destination(path, prior.as_ref()).is_err());
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
 }
