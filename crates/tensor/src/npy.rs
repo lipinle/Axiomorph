@@ -107,7 +107,7 @@ pub fn decode_npy(bytes: &[u8]) -> Result<Tensor> {
     }
     let end = start.checked_add(length).ok_or(TensorError::Budget)?;
     let header = bytes.get(start..end).ok_or_else(invalid)?;
-    if !header.is_ascii() || !header.ends_with(b"\n") || end % 16 != 0 {
+    if !header.is_ascii() || !header.ends_with(b"\n") || !end.is_multiple_of(16) {
         return Err(invalid());
     }
     let (little, dims) = header_fields(std::str::from_utf8(header).map_err(|_| invalid())?)?;
@@ -159,7 +159,7 @@ mod tests {
 
     #[test]
     fn numpy_round_trip_preserves_bits_and_shape() {
-        for (dims, values) in [(vec![], vec![-0.0]), (vec![1], vec![f64::MIN_POSITIVE]), (vec![2, 2], vec![1., -0., f64::MAX, -2.]) ] {
+        for (dims, values) in [(vec![], vec![-0.0]), (vec![1], vec![f64::MIN_POSITIVE]), (vec![2, 2], vec![1., -0., f64::MAX, -2.])] {
             let original = Tensor::from_values(&dims, values).unwrap();
             let decoded = decode_npy(&encode_npy(&original).unwrap()).unwrap();
             assert_eq!(decoded.shape(), original.shape());
