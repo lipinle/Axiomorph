@@ -778,34 +778,29 @@ fn central_entry(package: &[u8], part: &str) -> usize {
     panic!("{part} is not in the package");
 }
 
-/// `package` with `part` declaring `size` unpacked bytes: the reader refuses the part on the
-/// declared size, so no real 512 MB part has to be built.
-fn declaring(mut package: Vec<u8>, part: &str, size: u32) -> Vec<u8> {
-    let at = central_entry(&package, part);
-    package[at + 24..at + 28].copy_from_slice(&size.to_le_bytes());
-    package
-}
-
 #[test]
 fn a_part_over_the_size_limit_says_how_to_get_the_data_in() {
     let mut wb = Workbook::new();
     wb.sheet_mut(0).unwrap().set_value(CellRef::new(0, 0), gridcraft_core::Value::text("big"));
     let package = save_bytes(&wb, "big.xlsx").unwrap();
     // The size reported in storytold/gridcraft#1242.
-    let msg = open_bytes("big.xlsx", &declaring(package.clone(), "xl/worksheets/sheet1.xml", 540_278_731)).unwrap_err().to_string();
+    let bytes = gridcraft_xlsx::testing::declare_zip_size(package.clone(), "xl/worksheets/sheet1.xml", 540_278_731);
+    let msg = open_bytes("big.xlsx", &bytes).unwrap_err().to_string();
     assert!(msg.starts_with("We can't open 'big.xlsx': "), "{msg}");
     assert!(msg.contains("xl/worksheets/sheet1.xml") && msg.contains("515 MB") && msg.contains("512 MB"), "{msg}");
     assert!(msg.contains("several sheets") && msg.contains("CSV"), "{msg}");
     assert!(!msg.contains("bytes"), "{msg}");
     // Splitting sheets doesn't shrink the shared strings, which every sheet uses: only CSV helps.
-    let msg = open_bytes("big.xlsx", &declaring(package.clone(), "xl/sharedStrings.xml", 540_278_731)).unwrap_err().to_string();
+    let bytes = gridcraft_xlsx::testing::declare_zip_size(package.clone(), "xl/sharedStrings.xml", 540_278_731);
+    let msg = open_bytes("big.xlsx", &bytes).unwrap_err().to_string();
     assert!(msg.contains("xl/sharedStrings.xml") && msg.contains("515 MB") && msg.contains("CSV"), "{msg}");
     assert!(!msg.contains("several sheets"), "{msg}");
     // Just over the limit never reads as a size equal to it.
-    let msg = open_bytes("big.xlsx", &declaring(package, "xl/worksheets/sheet1.xml", 512 * 1024 * 1024 + 1)).unwrap_err().to_string();
+    let bytes = gridcraft_xlsx::testing::declare_zip_size(package, "xl/worksheets/sheet1.xml", 512 * 1024 * 1024 + 1);
+    let msg = open_bytes("big.xlsx", &bytes).unwrap_err().to_string();
     assert!(msg.contains("more than 512 MB"), "{msg}");
     // A package that fails for another reason keeps its own error, oversized part or not.
-    let mut broken = declaring(save_bytes(&wb, "big.xlsx").unwrap(), "xl/worksheets/sheet1.xml", 540_278_731);
+    let mut broken = gridcraft_xlsx::testing::declare_zip_size(save_bytes(&wb, "big.xlsx").unwrap(), "xl/worksheets/sheet1.xml", 540_278_731);
     let at = central_entry(&broken, "xl/workbook.xml");
     broken[at + 46 + "xl/workbook.xml".len() - 1] = b'x';
     let msg = open_bytes("big.xlsx", &broken).unwrap_err().to_string();
