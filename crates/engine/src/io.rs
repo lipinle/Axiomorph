@@ -1065,7 +1065,15 @@ pub(crate) fn read_file_limited(path: &str, maximum: u64) -> Result<Vec<u8>> {
     if !f.metadata().map_err(|e| EngineError::Other(format!("{path}: {e}")))?.is_file() {
         return Err(EngineError::Other(format!("{path}: only regular files can be opened")));
     }
+    let declared = f.metadata().map_err(|e| EngineError::Other(format!("{path}: {e}")))?.len();
+    if declared > maximum {
+        return Err(EngineError::Other(format!("File exceeds the {maximum}-byte read limit")));
+    }
     let mut buf = Vec::new();
+    if maximum != MAX_READ_BYTES {
+        let reserve = usize::try_from(declared).map_err(|_| EngineError::Other("File size exceeds platform limits".into()))?;
+        buf.try_reserve_exact(reserve).map_err(|_| EngineError::Other("Not enough memory to read file".into()))?;
+    }
     let mut limited = (&f).take(maximum.saturating_add(1));
     limited.read_to_end(&mut buf).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
     if buf.len() as u64 > maximum {

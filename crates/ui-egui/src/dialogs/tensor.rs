@@ -214,8 +214,7 @@ fn stats(t: &TensorBuffer) -> Json {
 }
 
 fn heat_color(x: f64, lo: f64, hi: f64) -> Color32 {
-    let scale = lo.abs().max(hi.abs());
-    let p = if lo == hi || scale == 0. { 0.5 } else { ((x / scale - lo / scale) / (hi / scale - lo / scale)).clamp(0., 1.) };
+    let p = plot_fraction(x, lo, hi);
     Color32::from_rgb((45. + 200. * p) as u8, (91. + 135. * p) as u8, (160. + 70. * p) as u8)
 }
 
@@ -241,21 +240,34 @@ pub(super) fn explorer(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &m
     {
         ui.separator();
         ui.label("NumPy interchange: .npy or .npz (finite Float64, C order)");
-        edit_field(ui, d, "numpyPath", "File path");
+        let mut path_text = text(d, "numpyPath");
+        ui.horizontal(|ui| {
+            ui.label("File path");
+            ui.add(egui::TextEdit::singleline(&mut path_text).desired_width(280.).char_limit(4096));
+        });
+        set(d, "numpyPath", json!(path_text));
         let path = text(d, "numpyPath");
         let active = app.session.active().is_some_and(|doc| Some(doc.uid) == doc_uid(d));
         let ready = active && !path.trim().is_empty() && !app.background_calc.is_running();
         let has_tensor = selected_tensor(app, d).is_some();
+        let mut count = number(d, "numpyCount").clamp(1, 32);
+        ui.horizontal(|ui| {
+            ui.label("NPZ export rows");
+            ui.add(egui::DragValue::new(&mut count).range(1..=32));
+        });
+        set(d, "numpyCount", json!(count));
         let params = json!({"path":path.trim(),"sheet":text(d,"sheet"),"cell":text(d,"cell"),"doc":doc_uid(d)});
+        let mut export_params = params.clone();
+        export_params["count"] = json!(count);
         ui.horizontal_wrapped(|ui| {
             if ui.add_enabled(ready, egui::Button::new("Import into empty cells")).clicked() {
                 app.run_or_alert("file.tensorImport", params.clone());
             }
-            if ui.add_enabled(ready && has_tensor, egui::Button::new("Export selected tensor to new file")).clicked() {
-                app.run_or_alert("file.tensorExport", params);
+            if ui.add_enabled(ready && has_tensor, egui::Button::new("Export tensor(s) to new file")).clicked() {
+                app.run_or_alert("file.tensorExport", export_params);
             }
         });
-        ui.label("NPZ import writes entry names in the next column. Export never overwrites a file.");
+        ui.label("NPZ import and multi-row export use entry names in the next column. Export never overwrites a file.");
         ui.separator();
     }
     let Some((key, t)) = selected_tensor(app, d) else {

@@ -88,6 +88,10 @@ fn header_fields(mut s: &str) -> Result<(bool, Vec<usize>)> {
 /// Parse a complete NPY object. Reject trailing data, object dtypes, unsupported
 /// order, oversized tensors, malformed headers and non-finite values.
 pub fn decode_npy(bytes: &[u8]) -> Result<Tensor> {
+    decode_npy_limited(bytes, crate::MAX_ELEMENTS)
+}
+
+fn decode_npy_limited(bytes: &[u8], remaining: usize) -> Result<Tensor> {
     if !bytes.starts_with(MAGIC) {
         return Err(invalid());
     }
@@ -112,6 +116,9 @@ pub fn decode_npy(bytes: &[u8]) -> Result<Tensor> {
     }
     let (little, dims) = header_fields(std::str::from_utf8(header).map_err(|_| invalid())?)?;
     let count = shape::size(&dims)?;
+    if count > remaining {
+        return Err(TensorError::Budget);
+    }
     let data = bytes.get(end..).ok_or_else(invalid)?;
     if count.checked_mul(8) != Some(data.len()) {
         return Err(invalid());
@@ -153,10 +160,10 @@ pub fn encode_npy(tensor: &Tensor) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-
 const MAX_ARCHIVE_ENTRIES: usize = 32;
 const MAX_ARCHIVE_BYTES: usize = crate::MAX_ELEMENTS * 8 + MAX_ARCHIVE_ENTRIES * (MAX_HEADER + 12);
-const ARCHIVE_LIMITS: craft_opc::Limits = craft_opc::Limits::new(MAX_ARCHIVE_ENTRIES, MAX_ARCHIVE_BYTES as u64, MAX_ARCHIVE_BYTES as u64);
+const MAX_PACKED_BYTES: usize = MAX_ARCHIVE_BYTES + 1024 * 1024;
+const MAX_CENTRAL_BYTES: usize = 1024 * 1024;
 
 fn archive_error(e: craft_opc::Error) -> TensorError {
     if e.is_limit() { TensorError::Budget } else { TensorError::Shape("invalid NPZ archive".into()) }
@@ -169,27 +176,87 @@ fn valid_name(name: &str) -> bool {
 /// Load a bounded archive of named NPY tensors. Never extract files or evaluate Python.
 /// Names are restricted to simple ASCII identifiers. All entries must be supported.
 pub fn decode_npz(bytes: &[u8]) -> Result<Vec<(String, Tensor)>> {
-    if bytes.len() > MAX_ARCHIVE_BYTES {
+    use std::io::{Cursor, Read};
+    if bytes.len() > MAX_PACKED_BYTES {
         return Err(TensorError::Budget);
     }
-    let mut archive = craft_opc::LazyPackage::open(bytes, &ARCHIVE_LIMITS).map_err(archive_error)?;
-    let names: Vec<String> = archive.names().into_iter().map(str::to_owned).collect();
-    if names.is_empty() || names.len() > MAX_ARCHIVE_ENTRIES {
+    // Reject oversized or ZIP64 central directories before constructing the ZIP index.
+    // Small NumPy archives may still use ZIP64 local headers; those are handled by zip.
+    let (entries, directory_bytes) = central_directory_bounds(bytes)?;
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| invalid())?;
+    if archive.len() != entries || directory_bytes > MAX_CENTRAL_BYTES {
         return Err(invalid());
     }
-    let mut total = 0_usize;
-    let mut tensors = Vec::new();
-    for path in names {
-        let name = path.strip_suffix(".npy").filter(|name| valid_name(name)).ok_or_else(invalid)?;
-        if tensors.iter().any(|(existing, _)| existing == name) {
+    let mut remaining = crate::MAX_ELEMENTS;
+    let mut tensors: Vec<(String, Tensor)> = Vec::with_capacity(entries);
+    for i in 0..entries {
+        let mut entry = archive.by_index(i).map_err(|_| invalid())?;
+        let raw = std::str::from_utf8(entry.name_raw()).map_err(|_| invalid())?;
+        let name = raw.strip_suffix(".npy").filter(|name| valid_name(name)).ok_or_else(invalid)?.to_owned();
+        if entry.is_dir() || tensors.iter().any(|(existing, _)| existing.eq_ignore_ascii_case(&name)) {
             return Err(invalid());
         }
-        let data = archive.read(&path).map_err(archive_error)?.ok_or_else(invalid)?;
-        let tensor = decode_npy(&data)?;
-        total = total.checked_add(tensor.len()).filter(|&n| n <= crate::MAX_ELEMENTS).ok_or(TensorError::Budget)?;
-        tensors.push((name.to_owned(), tensor));
+        let limit = remaining * 8 + MAX_HEADER + 12;
+        let declared = usize::try_from(entry.size()).map_err(|_| TensorError::Budget)?;
+        if declared > limit {
+            return Err(TensorError::Budget);
+        }
+        let mut data = Vec::new();
+        data.try_reserve_exact(declared).map_err(|_| TensorError::Budget)?;
+        (&mut entry).take(declared as u64 + 1).read_to_end(&mut data).map_err(|_| invalid())?;
+        if data.len() != declared {
+            return Err(invalid());
+        }
+        let tensor = decode_npy_limited(&data, remaining)?;
+        remaining -= tensor.len();
+        tensors.push((name, tensor));
     }
     Ok(tensors)
+}
+
+// ZIP end-of-central-directory: bounded search for the record with its exact comment length.
+// Reject split archives, ZIP64 directories, mismatched entry counts, and invalid offsets.
+fn central_directory_bounds(bytes: &[u8]) -> Result<(usize, usize)> {
+    if bytes.len() < 22 {
+        return Err(invalid());
+    }
+    let start = bytes.len().saturating_sub(22 + usize::from(u16::MAX));
+    for i in (start..=bytes.len() - 22).rev() {
+        let h = &bytes[i..i + 22];
+        if &h[..4] != b"PK\x05\x06" {
+            continue;
+        }
+        let word = |n| usize::from(u16::from_le_bytes([h[n], h[n + 1]]));
+        let dword = |n| u32::from_le_bytes([h[n], h[n + 1], h[n + 2], h[n + 3]]) as usize;
+        if word(20) != bytes.len() - i - 22 {
+            continue;
+        }
+        let count = word(10);
+        let size = dword(12);
+        let offset = dword(16);
+        if word(4) != 0 || word(6) != 0 || word(8) != count || count == 0 || offset.checked_add(size) != Some(i) {
+            return Err(invalid());
+        }
+        if count > MAX_ARCHIVE_ENTRIES || size > MAX_CENTRAL_BYTES {
+            return Err(TensorError::Budget);
+        }
+        // Count actual headers before zip allocates its index; the EOCD count may lie.
+        let mut pos = offset;
+        for _ in 0..count {
+            let end = pos.checked_add(46).filter(|&end| end <= i).ok_or_else(invalid)?;
+            let record = bytes.get(pos..end).ok_or_else(invalid)?;
+            if &record[..4] != b"PK\x01\x02" {
+                return Err(invalid());
+            }
+            let length = |n| usize::from(u16::from_le_bytes([record[n], record[n + 1]]));
+            pos = end.checked_add(length(28) + length(30) + length(32)).filter(|&end| end <= i).ok_or_else(invalid)?;
+        }
+        if pos != i {
+            return Err(invalid());
+        }
+        return Ok((count, size));
+    }
+    Err(invalid())
 }
 
 /// Encode a bounded named collection as a deflated NPZ archive.
@@ -199,7 +266,7 @@ pub fn encode_npz(tensors: &[(&str, &Tensor)]) -> Result<Vec<u8>> {
     }
     let mut total = 0_usize;
     for (i, &(name, tensor)) in tensors.iter().enumerate() {
-        if !valid_name(name) || tensors[..i].iter().any(|&(previous, _)| previous == name) {
+        if !valid_name(name) || tensors[..i].iter().any(|&(previous, _)| previous.eq_ignore_ascii_case(name)) {
             return Err(invalid());
         }
         total = total.checked_add(tensor.len()).filter(|&n| n <= crate::MAX_ELEMENTS).ok_or(TensorError::Budget)?;
@@ -209,7 +276,7 @@ pub fn encode_npz(tensors: &[(&str, &Tensor)]) -> Result<Vec<u8>> {
         archive.add(&format!("{name}.npy"), &encode_npy(tensor)?, craft_opc::Compression::Deflate).map_err(archive_error)?;
     }
     let bytes = archive.finish().map_err(archive_error)?;
-    if bytes.len() > MAX_ARCHIVE_BYTES {
+    if bytes.len() > MAX_PACKED_BYTES {
         return Err(TensorError::Budget);
     }
     Ok(bytes)
@@ -256,6 +323,20 @@ mod tests {
         assert_eq!(tensors[1].1.values(), vec![1., 2.]);
         assert!(encode_npz(&[("../escape", &scalar)]).is_err());
         assert!(encode_npz(&[("same", &scalar), ("same", &vector)]).is_err());
+    }
+
+    #[test]
+    fn archive_directory_and_remaining_budget_are_checked() {
+        let t = Tensor::from_values(&[2], vec![1., 2.]).unwrap();
+        let npy = encode_npy(&t).unwrap();
+        assert_eq!(decode_npy_limited(&npy, 1).unwrap_err(), TensorError::Budget);
+        let mut bytes = encode_npz(&[("array", &t)]).unwrap();
+        assert_eq!(central_directory_bounds(&bytes).unwrap().0, 1);
+        let eocd = bytes.len() - 22;
+        bytes[eocd + 8] = 2;
+        bytes[eocd + 10] = 2;
+        assert!(decode_npz(&bytes).is_err());
+        assert!(encode_npz(&[("array", &t), ("ARRAY", &t)]).is_err());
     }
 
     #[test]

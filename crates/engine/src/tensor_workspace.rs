@@ -27,7 +27,7 @@ impl TensorLink {
 pub(crate) fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!("file.tensorImport", "Import NumPy Tensor", [], None, "{path, sheet, cell, doc?}", has_doc, import_tensor),
-        cmd!(noundo "file.tensorExport", "Export NumPy Tensor", [], None, "{path, sheet, cell, doc?, name?}", has_doc, export_tensor),
+        cmd!(noundo "file.tensorExport", "Export NumPy Tensor", [], None, "{path, sheet, cell, doc?, name?, count?}", has_doc, export_tensor),
         cmd!(query "workspace.tensorDocuments", "Tensor Workspace Documents", [], None, "{} -> open workbook IDs and titles", has_doc, documents),
         cmd!(query "workspace.tensorLinks", "Tensor Workspace Links", [], None, "{} -> persistent destination links and status", has_doc, links),
         cmd!(
@@ -302,17 +302,35 @@ fn export_tensor(s: &mut Session, p: &Json) -> Result<Json> {
     let archive = tensor_file_kind(path)?;
     let d = s.doc()?;
     let sheet = d.wb.sheet(si).ok_or_else(|| error("Worksheet is missing"))?;
-    let value = sheet.value(at);
-    let data = value.as_text().and_then(|key| d.wb.tensors.get(key)).ok_or_else(|| error("Choose a native tensor cell"))?;
-    let tensor = axiomorph_tensor::Tensor::from_buffer(data);
+    let count = match p.get("count") {
+        Some(n) => n.as_u64().filter(|&n| (1..=32).contains(&n)).ok_or_else(|| error("Export count must be 1 to 32"))?,
+        None => 1,
+    };
+    if count > 1 && !archive {
+        return Err(error("Multiple tensors require an .npz file"));
+    }
+    let mut tensors = Vec::with_capacity(count as usize);
+    for i in 0..count {
+        let cell = at.offset(i as i64, 0).ok_or_else(|| error("Export range exceeds worksheet bounds"))?;
+        let value = sheet.value(cell);
+        let data = value.as_text().and_then(|key| d.wb.tensors.get(key)).ok_or_else(|| error(format!("{} is not a native tensor cell", cell.a1())))?;
+        let name = if count == 1 {
+            str_param(p, "name").unwrap_or("array").to_owned()
+        } else {
+            let name_cell = cell.offset(0, 1).ok_or_else(|| error("NPZ export requires entry names in the next column"))?;
+            sheet.value(name_cell).as_text().filter(|name| !name.is_empty()).ok_or_else(|| error("Missing NPZ entry name"))?.to_owned()
+        };
+        tensors.push((name, axiomorph_tensor::Tensor::from_buffer(data)));
+    }
     let bytes = if archive {
-        axiomorph_tensor::encode_npz(&[(str_param(p, "name").unwrap_or("array"), &tensor)])
+        let named: Vec<_> = tensors.iter().map(|(name, tensor)| (name.as_str(), tensor)).collect();
+        axiomorph_tensor::encode_npz(&named)
     } else {
-        axiomorph_tensor::encode_npy(&tensor)
+        axiomorph_tensor::encode_npy(&tensors[0].1)
     }
     .map_err(|e| error(e.to_string()))?;
     crate::io::write_new_file(path, &bytes)?;
-    Ok(json!({"exported":true,"bytes":bytes.len()}))
+    Ok(json!({"exported":true,"count":count,"bytes":bytes.len()}))
 }
 
 fn selected_source(p: &Json) -> Result<u64> {
@@ -628,6 +646,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let source = dir.path().join("input.npz");
         let output = dir.path().join("output.npy");
+        let archive = dir.path().join("output.npz");
         let t = axiomorph_tensor::Tensor::from_values(&[2], vec![3., 7.]).unwrap();
         std::fs::write(&source, axiomorph_tensor::encode_npz(&[("first", &t), ("second", &t)]).unwrap()).unwrap();
         let mut s = Session::new();
@@ -645,6 +664,9 @@ mod tests {
         s.execute("file.tensorExport", params.clone()).unwrap();
         assert!(s.execute("file.tensorExport", params).is_err());
         assert_eq!(axiomorph_tensor::decode_npy(&std::fs::read(output).unwrap()).unwrap().values(), vec![3., 7.]);
+        s.execute("file.tensorExport", json!({"path":archive,"sheet":"Sheet1","cell":"A1","count":2})).unwrap();
+        let exported = axiomorph_tensor::decode_npz(&std::fs::read(archive).unwrap()).unwrap();
+        assert_eq!(exported.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), vec!["first", "second"]);
         s.execute("edit.undo", json!({})).unwrap();
         assert!(s.doc().unwrap().wb.sheet(0).unwrap().value(CellRef::new(0, 0)).is_empty());
         s.execute("edit.redo", json!({})).unwrap();
