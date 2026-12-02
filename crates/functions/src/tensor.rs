@@ -235,7 +235,7 @@ fn binary(a: &[Arg], c: &mut dyn Ctx, op: BinaryOp) -> R<Value> {
     let x = load(c, at(a, 0)?)?;
     let y = load(c, at(a, 1)?)?;
     charge(c, checked_shape(&x.broadcast_shape(&y).map_err(map_error)?)? as u64)?;
-    if matches!(op, BinaryOp::Divide) && y.buffer().values().iter().any(|&x| x == 0.) {
+    if matches!(op, BinaryOp::Divide) && y.buffer().values().contains(&0.) {
         return Err(CellError::Div0);
     }
     encode(&x.binary(&y, op).map_err(map_error)?, c)
