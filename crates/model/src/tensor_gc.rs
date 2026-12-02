@@ -234,8 +234,15 @@ impl Workbook {
             }
         }
         for &key in pins {
-            if scan.known.contains(key) {
+            if key.starts_with(TENSOR_REFERENCE_PREFIX) {
+                if !scan.known.contains(key) {
+                    // The caller's root set is inconsistent with this index.
+                    // Do not collect unrelated entries using incomplete pins.
+                    return None;
+                }
                 scan.live.insert(key.to_owned());
+            } else if !key.starts_with("AXT1|") {
+                return None;
             }
         }
         (scan.live.len() < scan.known.len()).then_some(scan.live)
@@ -269,6 +276,20 @@ mod tests {
         assert_eq!(roots, BTreeSet::from([cell, name, spill, pin]));
         assert_eq!(wb.tensors.retain_reachable(&roots).unwrap(), 1);
         assert!(wb.tensors.get(&dead).is_none());
+    }
+
+    #[test]
+    fn missing_runtime_pin_disables_collection() {
+        let mut wb = Workbook::new();
+        let kept = add(&wb, 1.);
+        let other = Workbook::new();
+        let missing = add(&other, 2.);
+        assert!(wb.tensor_gc_roots(&[&missing]).is_none());
+        assert!(wb.tensor_gc_roots(&["malformed pin"]).is_none());
+        assert!(wb.tensors.get(&kept).is_some());
+        // Inline legacy envelopes have no AXT2 pool allocation.
+        assert_eq!(wb.tensor_gc_roots(&["AXT1||3ff0000000000000"]).unwrap(), BTreeSet::new());
+        assert_eq!(wb.tensors.retain_reachable(&BTreeSet::new()).unwrap(), 1);
     }
 
     #[test]

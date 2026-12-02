@@ -16,29 +16,49 @@ pub const MAX_STORE_ELEMENTS: usize = 4 * MAX_TENSOR_ELEMENTS;
 pub const MAX_STORE_OBJECTS: usize = 256;
 type Entries = BTreeMap<String, Arc<TensorBuffer>>;
 
+// Keep the logical charge and its index under one lock. The charge counts
+// every shape separately, even when reshape shares the same allocation.
+#[derive(Clone, Default)]
+struct Pool {
+    entries: Entries,
+    elements: usize,
+}
+
+impl Pool {
+    fn recount(&mut self) {
+        self.elements = self.entries.values().map(|data| data.len()).sum();
+    }
+}
+
 #[derive(Default)]
 pub struct TensorStore {
-    entries: Mutex<Entries>,
+    pool: Mutex<Pool>,
 }
 
 impl TensorStore {
-    fn lock(&self) -> MutexGuard<'_, Entries> {
-        self.entries.lock().unwrap_or_else(|e| e.into_inner())
+    fn lock(&self) -> MutexGuard<'_, Pool> {
+        self.pool.lock().unwrap_or_else(|e| {
+            let mut pool = e.into_inner();
+            // Recover the derived counter before trusting it after a panic.
+            pool.recount();
+            self.pool.clear_poison();
+            pool
+        })
     }
     pub fn is_empty(&self) -> bool {
-        self.lock().is_empty()
+        self.lock().entries.is_empty()
     }
     pub fn len(&self) -> usize {
-        self.lock().len()
+        self.lock().entries.len()
     }
     pub fn get(&self, key: &str) -> Option<Arc<TensorBuffer>> {
         if key.len() != 69 || !key.starts_with(TENSOR_REFERENCE_PREFIX) {
             return None;
         }
-        self.lock().get(key).cloned()
+        self.lock().entries.get(key).cloned()
     }
     pub(crate) fn keys(&self) -> BTreeSet<String> {
-        self.lock().keys().cloned().collect()
+        self.lock().entries.keys().cloned().collect()
     }
 
     /// Copy immutable payloads referenced by serialized content, including nested values and
@@ -57,11 +77,11 @@ impl TensorStore {
             .collect::<Result<Vec<_>, CellError>>()?;
         // Preflight the complete import under the destination lock. Never leave a
         // partial set of new entries if a later tensor exceeds the pool budget.
-        let mut entries = self.lock();
-        let mut count = entries.len();
-        let mut total: usize = entries.values().map(|data| data.len()).sum();
+        let mut pool = self.lock();
+        let mut count = pool.entries.len();
+        let mut total = pool.elements;
         for (key, data) in &incoming {
-            if !entries.contains_key(key) {
+            if !pool.entries.contains_key(key) {
                 count = count.checked_add(1).ok_or(CellError::Num)?;
                 total = total.checked_add(data.len()).ok_or(CellError::Num)?;
             }
@@ -70,14 +90,15 @@ impl TensorStore {
             return Err(CellError::Num);
         }
         for (key, data) in incoming {
-            entries.entry(key).or_insert(data);
+            pool.entries.entry(key).or_insert(data);
         }
+        pool.elements = total;
         Ok(())
     }
 
     /// Logical payload bytes, including separate shapes that share an allocation.
     pub fn logical_payload_bytes(&self) -> usize {
-        self.lock().values().map(|v| v.len() * std::mem::size_of::<f64>()).sum()
+        self.lock().elements * std::mem::size_of::<f64>()
     }
 
     /// Payload bytes uniquely retained by this index compared with another snapshot.
@@ -87,8 +108,8 @@ impl TensorStore {
         if std::ptr::eq(self, other) {
             return 0;
         }
-        let older: Vec<_> = self.lock().values().cloned().collect();
-        let newer: Vec<_> = other.lock().values().cloned().collect();
+        let older: Vec<_> = self.lock().entries.values().cloned().collect();
+        let newer: Vec<_> = other.lock().entries.values().cloned().collect();
         let mut counted: Vec<&TensorBuffer> = Vec::new();
         let mut bytes = 0usize;
         for data in &older {
@@ -106,33 +127,35 @@ impl TensorStore {
     /// this method does not discover roots. Other workbook snapshots retain their own indexes.
     /// An unknown root fails closed before any entry is removed.
     pub fn retain_reachable(&mut self, live: &BTreeSet<String>) -> Result<usize, CellError> {
-        let entries = self.entries.get_mut().unwrap_or_else(|e| e.into_inner());
-        if live.iter().any(|key| !entries.contains_key(key)) {
+        let mut pool = self.lock();
+        if live.iter().any(|key| !pool.entries.contains_key(key)) {
             return Err(CellError::Ref);
         }
-        let before = entries.len();
-        entries.retain(|key, _| live.contains(key));
-        Ok(before - entries.len())
+        let before = pool.entries.len();
+        pool.entries.retain(|key, _| live.contains(key));
+        pool.recount();
+        Ok(before - pool.entries.len())
     }
 
     pub fn insert(&self, data: Arc<TensorBuffer>) -> Result<String, CellError> {
         let key = data.content_key().to_owned();
-        let mut entries = self.lock();
-        if entries.contains_key(&key) {
+        let mut pool = self.lock();
+        if pool.entries.contains_key(&key) {
             return Ok(key);
         }
-        let total: usize = entries.values().map(|v| v.len()).sum();
-        if entries.len() >= MAX_STORE_OBJECTS || total.checked_add(data.len()).is_none_or(|n| n > MAX_STORE_ELEMENTS) {
+        let total = pool.elements.checked_add(data.len()).ok_or(CellError::Num)?;
+        if pool.entries.len() >= MAX_STORE_OBJECTS || total > MAX_STORE_ELEMENTS {
             return Err(CellError::Num);
         }
-        entries.insert(key.clone(), data);
+        pool.entries.insert(key.clone(), data);
+        pool.elements = total;
         Ok(key)
     }
 }
 
 impl Clone for TensorStore {
     fn clone(&self) -> Self {
-        Self { entries: Mutex::new(self.lock().clone()) }
+        Self { pool: Mutex::new(self.lock().clone()) }
     }
 }
 impl fmt::Debug for TensorStore {
@@ -145,8 +168,8 @@ impl PartialEq for TensorStore {
         if std::ptr::eq(self, other) {
             return true;
         }
-        let keys: Vec<_> = self.lock().keys().cloned().collect();
-        keys.iter().eq(other.lock().keys())
+        let keys: Vec<_> = self.lock().entries.keys().cloned().collect();
+        keys.iter().eq(other.lock().entries.keys())
     }
 }
 
@@ -172,7 +195,7 @@ impl Serialize for Stored<'_> {
 }
 impl Serialize for TensorStore {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let entries = self.lock().clone();
+        let entries = self.lock().entries.clone();
         let mut map = s.serialize_map(Some(entries.len()))?;
         for (key, value) in &entries {
             map.serialize_entry(key, &Stored(value))?;
@@ -362,6 +385,62 @@ mod tests {
         assert_eq!(reopened.get(&key).unwrap().values(), t.values());
         assert_eq!(s, reopened);
     }
+    #[test]
+    fn logical_charge_matches_index_after_import_clone_and_sweep() {
+        let mut dest = TensorStore::default();
+        let source = TensorStore::default();
+        let data = Arc::new(TensorBuffer::new(vec![6], vec![1.; 6]).unwrap());
+        let first = source.insert(data.clone()).unwrap();
+        let second = source.insert(Arc::new(data.reshape(vec![2, 3]).unwrap())).unwrap();
+        dest.import_referenced(&source, &[&first, &second]).unwrap();
+        dest.import_referenced(&source, &first).unwrap();
+        assert_eq!(dest.logical_payload_bytes(), 12 * 8);
+        assert_eq!(dest.retained_payload_bytes_against(&TensorStore::default()), 6 * 8);
+        let snapshot = dest.clone();
+        assert!(dest.retain_reachable(&BTreeSet::from(["missing".to_owned()])).is_err());
+        assert_eq!(dest.logical_payload_bytes(), 12 * 8);
+        assert_eq!(dest.retain_reachable(&BTreeSet::from([first])).unwrap(), 1);
+        assert_eq!(dest.logical_payload_bytes(), 6 * 8);
+        assert_eq!(snapshot.logical_payload_bytes(), 12 * 8);
+        let reopened: TensorStore = serde_json::from_slice(&serde_json::to_vec(&snapshot).unwrap()).unwrap();
+        assert_eq!(reopened.logical_payload_bytes(), snapshot.logical_payload_bytes());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn concurrent_insert_deduplicates_and_charges_under_one_lock() {
+        let store = TensorStore::default();
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                let store = &store;
+                scope.spawn(move || {
+                    for i in 0..32 {
+                        let data = Arc::new(TensorBuffer::new(vec![2], vec![f64::from(i); 2]).unwrap());
+                        store.insert(data).unwrap();
+                    }
+                });
+            }
+        });
+        assert_eq!(store.len(), 32);
+        assert_eq!(store.logical_payload_bytes(), 32 * 2 * 8);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn poisoned_pool_recounts_before_admitting_more_data() {
+        let store = TensorStore::default();
+        let data = Arc::new(TensorBuffer::new(vec![2], vec![1.; 2]).unwrap());
+        store.insert(data).unwrap();
+        let result = std::panic::catch_unwind(|| {
+            let mut pool = store.pool.lock().unwrap();
+            pool.elements = 0;
+            panic!("simulated interruption before updating logical charge");
+        });
+        assert!(result.is_err());
+        assert_eq!(store.logical_payload_bytes(), 16);
+        assert!(!store.pool.is_poisoned());
+    }
+
     #[test]
     fn retained_bytes_count_shared_reshape_payload_once() {
         let older = TensorStore::default();
