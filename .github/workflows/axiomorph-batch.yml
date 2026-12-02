@@ -283,3 +283,34 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+
+  # Explicit lockfile audit only. Does not select or rerun build/test shards.
+  security-audit:
+    name: RustSec lockfile audit
+    if: github.repository == 'lipinle/Axiomorph' && github.ref == 'refs/heads/hardening/feature-freeze' && github.event_name == 'push' && contains(github.event.head_commit.message, '[audit-lockfile]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install pinned auditor and scan exact lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d "$RUNNER_TEMP/axiomorph-audit.XXXXXX")"
+          trap 'rm -rf "$scratch"' EXIT
+          cd "$scratch"
+          rustc --version
+          cargo --version
+          git -C "$GITHUB_WORKSPACE" rev-parse HEAD
+          sha256sum "$GITHUB_WORKSPACE/Cargo.lock"
+          cargo install cargo-audit --version '=0.23.0' --locked --root "$scratch/tools"
+          "$scratch/tools/bin/cargo-audit" --version
+          git clone --no-checkout https://github.com/RustSec/advisory-db.git "$scratch/advisory-db"
+          git -C "$scratch/advisory-db" checkout --detach 9f3c50ad6a9b0dd1c74c5a15e16df52c7e29604c
+          git -C "$scratch/advisory-db" log -1 --format='%H %cI'
+          "$scratch/tools/bin/cargo-audit" audit --file "$GITHUB_WORKSPACE/Cargo.lock" --db "$scratch/advisory-db" --no-fetch --deny warnings
+      - name: Verify the committed lockfile was not changed
+        if: ${{ !cancelled() }}
+        run: git diff --exit-code -- Cargo.lock

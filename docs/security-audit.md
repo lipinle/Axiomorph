@@ -1,0 +1,19 @@
+# Security audit — foundation gate
+
+Review baseline: `143cce2e52c6a88cb076ce64969af1a8ca67cdef` on `hardening/feature-freeze`. Scope: dependency inventory, advisory scan and targeted native archive boundaries. Feature freeze; no release, merge, new runtime dependency or suppressed lint/advisory.
+
+## Evidence
+
+- Linux Batch Validation #50 passed 18 of 20 shards; #51 passed clippy-core after test-only lint/format changes; #52 passed rustfmt after a test-only line split. This is carried evidence, not 20 fresh passes on one SHA. Builds, tensor tests, numerical regressions and benchmarks passed on #50, including the ZIP64 fixture and opt-in NPZ header validation. See [#50](https://github.com/lipinle/Axiomorph/actions/runs/46923731120), [#51](https://github.com/lipinle/Axiomorph/actions/runs/46927499127), [#52](https://github.com/lipinle/Axiomorph/actions/runs/46929157659).
+- Lockfile remains 853 package records: 768 registry, 66 Git, 19 local (three unused patches excluded). Prior targeted advisory evidence is in [dependency security review](dependency-security-review.md).
+- The environment reviewing the source has no Cargo executable and no direct network access to GitHub. A dedicated explicit marker job in the existing batch workflow installs cargo-audit 0.23.0 with its published locked dependency graph, scans the exact project lockfile against RustSec/advisory-db commit `9f3c50ad6a9b0dd1c74c5a15e16df52c7e29604c` (the observed default-branch tip at review), checks yanked packages and treats warnings as failures. It runs outside the workspace, with read-only repository permissions and no advisory ignores or stale-database override. It prints the lockfile SHA-256, source revision, database revision/date and auditor version. Registry installation and the runner remain supply-chain trust inputs. No build/test shard is selected by this marker. The outcome is pending; a scanner/setup failure is not a clean scan.
+
+## Open source findings
+
+1. **Archive consistency / denial of service (unresolved).** NPZ uses the zip 9.8.2 header consistency method. XLSX instead uses two inherited `craft_opc::LazyPackage` readers through `crates/xlsx/src/package.rs`, each with its own 200,000-entry, 512 MiB per-part and 1 GiB aggregate limit. The pinned craft-libs revision `8fa4db64a9bb943520259ea95331a303ba788f21` initializes a separate total for each LazyPackage; its craft-zip Archive::open_input checks entry count and detects duplicate names but does not call zip's opt-in `validate_header_consistency`. This leaves aggregate decompression accounting and the local/central-header consistency boundary to be hardened. Neither confirmed exploitability nor a bypass of all archive checks is established. Review shared accounting and ZIP compatibility in the pinned library or a bounded adapter, rather than unconditionally adding another unbounded archive parse.
+2. **Native persistence (residual).** Destination metadata checks are not an atomic filesystem compare-and-swap; hostile concurrent parent changes and power-loss guarantees remain outside the current contract.
+3. **Resource isolation (residual).** Existing numerical and document limits do not establish a global RSS ceiling or comprehensive fuzz coverage. Long expression trees, macro-preserving save peaks and cancellation/history retention still require verification.
+
+## Acceptance
+
+Review every reported advisory (including warnings), verify exact version/source and applicability, and make narrowly scoped updates with affected-shard validation only. A clean RustSec report would cover known lockfile advisories, not the safety of all pinned Git sources, scripts, native host bridges, sandbox policy, or all platforms. Remaining source findings and manual Mint acceptance are release gates; do not declare the audit complete before reviewing the actual report.
