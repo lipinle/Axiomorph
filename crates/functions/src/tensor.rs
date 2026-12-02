@@ -29,13 +29,17 @@ fn at(a: &[Arg], i: usize) -> R<&Value> {
     if let Value::Error(e) = v { Err(*e) } else { Ok(v) }
 }
 
-fn single(v: &Value) -> R<&Value> {
-    match v {
-        Value::Array(a) if a.data.len() == 1 => single(a.data.first().ok_or(CellError::Value)?),
-        Value::Array(_) => Err(CellError::Value),
-        Value::Error(e) => Err(*e),
-        x => Ok(x),
+fn single(mut v: &Value) -> R<&Value> {
+    // Host-provided arrays can be nested. Bound unwrapping without recursion.
+    for _ in 0..64 {
+        match v {
+            Value::Array(a) if a.data.len() == 1 => v = a.data.first().ok_or(CellError::Value)?,
+            Value::Array(_) => return Err(CellError::Value),
+            Value::Error(e) => return Err(*e),
+            x => return Ok(x),
+        }
     }
+    Err(CellError::Value)
 }
 
 fn numeric(v: &Value) -> R<f64> {
@@ -94,10 +98,20 @@ fn dimensions(v: &Value) -> R<Vec<usize>> {
     Ok(d)
 }
 
+fn encode_precharged(t: &Tensor, c: &mut dyn Ctx) -> R<Value> {
+    Ok(Value::from(c.tensor_put(t.buffer())?))
+}
+
 fn encode(t: &Tensor, c: &mut dyn Ctx) -> R<Value> {
     let n = checked_shape(t.shape())?;
     charge(c, (n as u64) * 2)?;
-    Ok(Value::from(c.tensor_put(t.buffer())?))
+    encode_precharged(t, c)
+}
+
+// Charge both the kernel and the existing output/hash cost before allocating
+// a known-size result. A failed charge must not enter the numerical kernel.
+fn charge_output(c: &mut dyn Ctx, n: usize) -> R<()> {
+    charge(c, (n as u64) * 3)
 }
 
 fn decode(s: &str) -> R<Tensor> {
@@ -127,7 +141,11 @@ fn load(c: &mut dyn Ctx, v: &Value) -> R<Tensor> {
             charge(c, data.len() as u64)?;
             Ok(Tensor::from_buffer(data))
         }
-        Value::Text(s) => decode(s),
+        Value::Text(s) => {
+            // Legacy envelopes are small, but repeated decoding still costs work.
+            charge(c, s.len().min(TEXT_LIMIT) as u64)?;
+            decode(s)
+        }
         Value::Array(a) if a.data.len() == 1 && matches!(a.data.first(), Some(Value::Text(_))) => load(c, single(v)?),
         Value::Array(a) => {
             let dims = [a.rows, a.cols];
@@ -151,8 +169,9 @@ fn construct(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
 fn full(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     charge(c, 65536)?;
     let dims = dimensions(at(a, 0)?)?;
-    charge(c, checked_shape(&dims)? as u64)?;
-    encode(&Tensor::full(&dims, numeric(at(a, 1)?)?).map_err(map_error)?, c)
+    let value = numeric(at(a, 1)?)?;
+    charge_output(c, checked_shape(&dims)?)?;
+    encode_precharged(&Tensor::full(&dims, value).map_err(map_error)?, c)
 }
 
 fn reshape(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
@@ -226,19 +245,19 @@ fn permute(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
 fn broadcast(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     charge(c, 65536)?;
     let dims = dimensions(at(a, 1)?)?;
-    charge(c, checked_shape(&dims)? as u64)?;
-    encode(&load(c, at(a, 0)?)?.broadcast_to(&dims).map_err(map_error)?, c)
+    charge_output(c, checked_shape(&dims)?)?;
+    encode_precharged(&load(c, at(a, 0)?)?.broadcast_to(&dims).map_err(map_error)?, c)
 }
 
 fn binary(a: &[Arg], c: &mut dyn Ctx, op: BinaryOp) -> R<Value> {
     charge(c, 65536)?;
     let x = load(c, at(a, 0)?)?;
     let y = load(c, at(a, 1)?)?;
-    charge(c, checked_shape(&x.broadcast_shape(&y).map_err(map_error)?)? as u64)?;
+    charge_output(c, checked_shape(&x.broadcast_shape(&y).map_err(map_error)?)?)?;
     if matches!(op, BinaryOp::Divide) && y.buffer().values().contains(&0.) {
         return Err(CellError::Div0);
     }
-    encode(&x.binary(&y, op).map_err(map_error)?, c)
+    encode_precharged(&x.binary(&y, op).map_err(map_error)?, c)
 }
 fn add(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     binary(a, c, BinaryOp::Add)
@@ -258,8 +277,8 @@ fn pow(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
 fn unary(a: &[Arg], c: &mut dyn Ctx, op: UnaryOp) -> R<Value> {
     charge(c, 65536)?;
     let t = load(c, at(a, 0)?)?;
-    charge(c, t.len() as u64)?;
-    encode(&t.unary(op).map_err(map_error)?, c)
+    charge_output(c, t.len())?;
+    encode_precharged(&t.unary(op).map_err(map_error)?, c)
 }
 fn sqrt(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     unary(a, c, UnaryOp::Sqrt)
@@ -312,8 +331,9 @@ fn max(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
 
 fn identity(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     let n = integer(at(a, 0)?)?;
-    charge(c, 65536 + checked_shape(&[n, n])? as u64)?;
-    encode(&Tensor::identity(n).map_err(map_error)?, c)
+    charge(c, 65536)?;
+    charge_output(c, checked_shape(&[n, n])?)?;
+    encode_precharged(&Tensor::identity(n).map_err(map_error)?, c)
 }
 
 fn diagonal(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
@@ -353,6 +373,8 @@ fn sum(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
 fn mean(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     charge(c, 65536)?;
     let t = load(c, at(a, 0)?)?;
+    // The compensated mean may need a second scan plus a normalized pass.
+    charge(c, (t.len() as u64) * 2)?;
     if a.len() == 2 { encode(&t.mean_axis(axis(at(a, 1)?)?).map_err(map_error)?, c) } else { Ok(Value::number(t.mean().map_err(map_error)?)) }
 }
 
@@ -365,11 +387,11 @@ fn matmul(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
             return Err(CellError::Value);
         }
         let out = checked_shape(&[*m, *n])?;
-        charge(c, (out as u64).saturating_mul(*k as u64))?;
+        charge(c, (out as u64).saturating_mul(*k as u64 + 2))?;
     } else {
         return Err(CellError::Value);
     }
-    encode(&x.matmul(&y).map_err(map_error)?, c)
+    encode_precharged(&x.matmul(&y).map_err(map_error)?, c)
 }
 
 fn einsum(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
@@ -418,13 +440,14 @@ fn einsum(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
         .bytes()
         .map(|k| if k.is_ascii_alphabetic() && dims[k as usize] > 0 { Ok(dims[k as usize]) } else { Err(CellError::Value) })
         .collect::<R<_>>()?;
-    checked_shape(&output)?;
+    let output_len = checked_shape(&output)?;
     let work = dims.iter().filter(|&&x| x > 0).try_fold(1_usize, |n, &d| n.checked_mul(d).filter(|&v| v <= 2_000_000).ok_or(CellError::Num))?;
     if work > 2_000_000 {
         return Err(CellError::Num);
     }
+    charge(c, (output_len as u64) * 2)?;
     let refs: Vec<_> = operands.iter().collect();
-    encode(&einsum_many(expr, &refs).map_err(map_error)?, c)
+    encode_precharged(&einsum_many(expr, &refs).map_err(map_error)?, c)
 }
 // Charge estimated factorization work before starting the native backend.
 fn charge_factor(c: &mut dyn Ctx, t: &Tensor, rhs_cols: usize) -> R<()> {

@@ -895,6 +895,36 @@ mod fuel_tests {
     }
 
     #[test]
+    fn tensor_output_budget_is_reserved_before_kernels_run() {
+        let wb = Workbook::new();
+        let formulas = [
+            "=TENSOR.FULL(\"100,100\",1)",
+            "=TENSOR.IDENTITY(100)",
+            "=TENSOR.BROADCAST(1,\"100,100\")",
+        ];
+        for formula in formulas {
+            let (v, left) = eval_work(wb.clone(), 80_000, formula);
+            assert!(is_calc(&v), "{formula}: {v:?}");
+            assert_eq!(left, 0);
+            let (v, _) = eval_work(wb.clone(), 120_000, formula);
+            assert!(v.as_text().is_some_and(|key| key.starts_with(gridcraft_core::TENSOR_REFERENCE_PREFIX)), "{formula}: {v:?}");
+        }
+        // Invalid numeric domains would give #NUM! after a kernel runs.
+        // With insufficient remaining output work, #CALC! must win first.
+        let mut host = Stored { wb };
+        let data = gridcraft_core::TensorBuffer::new(vec![10_000], vec![-1.; 10_000]).unwrap();
+        let key = host.wb.tensors.insert(std::sync::Arc::new(data)).unwrap();
+        host.wb.sheet_mut(0).unwrap().set_value(CellRef::new(0, 0), Value::from(key));
+        let expr = gridcraft_formula::parser::parse("=TENSOR.SQRT(A1)").unwrap();
+        let mut ev = Evaluator::new(&mut host, 0, CellRef::new(0, 1)).with_work(90_000);
+        let v = ev.value(&expr);
+        assert!(is_calc(&v), "{v:?}");
+        let mut ev = Evaluator::new(&mut host, 0, CellRef::new(0, 1)).with_work(120_000);
+        assert_eq!(ev.value(&expr), Value::Error(CellError::Num));
+        assert_eq!(host.wb.tensors.len(), 1);
+    }
+
+    #[test]
     fn names_that_double_at_each_step_run_out_of_work() {
         // Step1 = Step0+Step0, Step2 = Step1+Step1, ...: Step60 would evaluate Step0 2^60 times.
         let mut wb = Workbook::default();
