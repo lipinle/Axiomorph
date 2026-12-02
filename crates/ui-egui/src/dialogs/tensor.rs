@@ -315,6 +315,15 @@ fn heat_color(x: f64, lo: f64, hi: f64) -> Color32 {
     Color32::from_rgb((45. + 200. * p) as u8, (91. + 135. * p) as u8, (160. + 70. * p) as u8)
 }
 
+// Reuse a single scroll ID, resetting only when the page geometry changes.
+fn preview_scroll_changed(d: &mut Dialog, key: Json) -> bool {
+    if d.values.get("previewScrollKey") == Some(&key) {
+        return false;
+    }
+    set(d, "previewScrollKey", key);
+    true
+}
+
 pub(super) fn explorer(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &mut bool) {
     let Some(doc) = pinned_doc(app, d) else {
         ui.label("The original workbook is closed.");
@@ -453,27 +462,44 @@ pub(super) fn explorer(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &m
             }
         }
     }
-    egui::ScrollArea::both().id_salt("tensor_page").max_height(300.).show(ui, |ui| {
-        egui::Grid::new("tensor_values").striped(!heat).show(ui, |ui| {
-            ui.strong("Row / Col");
-            for c in c0..c1 {
-                ui.strong((c + 1).to_string());
-            }
-            ui.end_row();
-            for r in r0..r1 {
-                ui.strong((r + 1).to_string());
+    let reset_scroll = preview_scroll_changed(d, json!([key, ra, ca, rp, cp, full_precision]));
+    ui.scope(|ui| {
+        // Read-only preview: follow mouse drags without rubber banding or inertia.
+        ui.spacing_mut().scroll.kinetic.decay_time = 0.0;
+        ui.spacing_mut().scroll.kinetic.rubber_band = false;
+        let mut area = egui::ScrollArea::both()
+            .id_salt("tensor_page")
+            .max_height(300.)
+            .auto_shrink([false, true])
+            .animated(false)
+            .scroll_source(egui::scroll_area::ScrollSource::ALL)
+            .horizontal_scroll_bar_label("Tensor columns")
+            .vertical_scroll_bar_label("Tensor rows");
+        if reset_scroll {
+            area = area.scroll_offset(egui::Vec2::ZERO);
+        }
+        area.show(ui, |ui| {
+            egui::Grid::new("tensor_values").min_col_width(if full_precision { 220. } else { 120. }).striped(!heat).show(ui, |ui| {
+                ui.strong("Row / Col");
                 for c in c0..c1 {
-                    if let Some(v) = value(r, c) {
-                        let shown = if full_precision { format!("{v:.17e}") } else { format!("{v:.6e}") };
-                        let label = RichText::new(shown).monospace();
-                        let label = if heat { label.background_color(heat_color(v, lo, hi)).color(Color32::BLACK) } else { label };
-                        ui.label(label).on_hover_text(format!("Full value: {v:.17e}"));
-                    } else {
-                        ui.label("—");
-                    }
+                    ui.strong((c + 1).to_string());
                 }
                 ui.end_row();
-            }
+                for r in r0..r1 {
+                    ui.strong((r + 1).to_string());
+                    for c in c0..c1 {
+                        if let Some(v) = value(r, c) {
+                            let shown = if full_precision { format!("{v:.17e}") } else { format!("{v:.6e}") };
+                            let label = RichText::new(shown).monospace();
+                            let label = if heat { label.background_color(heat_color(v, lo, hi)).color(Color32::BLACK) } else { label };
+                            ui.label(label).on_hover_text(format!("Full value: {v:.17e}"));
+                        } else {
+                            ui.label("—");
+                        }
+                    }
+                    ui.end_row();
+                }
+            });
         });
     });
     if heat {
@@ -698,6 +724,18 @@ pub(super) fn workspace(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn preview_scroll_resets_only_when_page_geometry_changes() {
+        let mut d = Dialog::custom("tensorExplorer", "Tensor Explorer", json!({}));
+        let first = json!(["tensor", 0, 1, 0, 0, false]);
+        assert!(preview_scroll_changed(&mut d, first.clone()));
+        assert!(!preview_scroll_changed(&mut d, first));
+        let next = json!(["tensor", 0, 1, 1, 0, false]);
+        assert!(preview_scroll_changed(&mut d, next.clone()));
+        assert!(!preview_scroll_changed(&mut d, next));
+        assert!(preview_scroll_changed(&mut d, json!(["tensor", 0, 1, 1, 0, true])));
+    }
+
     #[test]
     fn scalar_vector_and_nonstandard_plane_indexing() {
         assert_eq!(index(&[], &[], 0, 0, 0, 0), Some(0));

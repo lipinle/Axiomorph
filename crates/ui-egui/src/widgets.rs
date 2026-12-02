@@ -57,11 +57,8 @@ fn tip_text(ui: &Ui, tip: &str) -> String {
 
 /// A flat square icon button with hover highlight and tooltip.
 pub fn icon_button(ui: &mut Ui, icon: Icon, color: Color32, tip: &str, size: egui::Vec2) -> Response {
-    icon_button_with_tokens(ui, icon, color, tip, size, Tokens::get(ui.ctx()))
-}
-
-pub(crate) fn icon_button_with_tokens(ui: &mut Ui, icon: Icon, color: Color32, tip: &str, size: egui::Vec2, t: Tokens) -> Response {
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    let t = Tokens::get(ui.ctx());
     if resp.is_pointer_button_down_on() {
         ui.painter().rect_filled(rect, 4.0, t.pressed);
     } else if resp.hovered() {
@@ -192,10 +189,7 @@ pub fn small_button(ui: &mut Ui, icon: Icon, label: &str, tip: &str, dropdown: b
 /// Small ribbon button whose icon takes an accent colour (see [`icons::paint_accent`]); `None`
 /// draws it like [`small_button`]. A labelled button reports its label to accessibility.
 pub fn small_button_accent(ui: &mut Ui, icon: Icon, accent: Option<Color32>, label: &str, tip: &str, dropdown: bool) -> Response {
-    small_button_with_tokens(ui, icon, accent, label, tip, dropdown, Tokens::get(ui.ctx()))
-}
-
-pub(crate) fn small_button_with_tokens(ui: &mut Ui, icon: Icon, accent: Option<Color32>, label: &str, tip: &str, dropdown: bool, t: Tokens) -> Response {
+    let t = Tokens::get(ui.ctx());
     let font = theme::ui_font(12.5);
     let label = tr(ui, label);
     let tw = if label.is_empty() { 0.0 } else { ui.painter().layout_no_wrap(label.to_string(), font.clone(), t.text).size().x + 6.0 };

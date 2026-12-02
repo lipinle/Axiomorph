@@ -212,7 +212,7 @@ impl Tokens {
         Tokens::palette(true)
     }
 
-    /// Neutral workbook chrome, with violet accents; the title and tab strip have their own palette.
+    /// One palette for both modes: each colour is written once, with its light and dark values.
     fn palette(dark: bool) -> Tokens {
         Tokens {
             dark,
@@ -222,9 +222,9 @@ impl Tokens {
             text: pick(dark, Color32::from_rgb(0x24, 0x24, 0x24), Color32::from_rgb(0xEE, 0xEE, 0xEE)),
             text_dim: pick(dark, Color32::from_rgb(0x61, 0x61, 0x61), Color32::from_rgb(0xB0, 0xB0, 0xB0)),
             text_disabled: pick(dark, Color32::from_rgb(0xB0, 0xB0, 0xB0), Color32::from_rgb(0x70, 0x70, 0x70)),
-            accent: pick(dark, rgb(0x6939B5), rgb(0xA78BFA)),
-            accent_dark: pick(dark, rgb(0x59309C), rgb(0x8B5CF6)),
-            accent_soft: pick(dark, rgb(0xEDE3FA), rgb(0x382750)),
+            accent: pick(dark, rgb(0x4B5563), rgb(0xCBD5E1)),
+            accent_dark: pick(dark, rgb(0x374151), rgb(0xAAB7C6)),
+            accent_soft: pick(dark, rgb(0xE4E8ED), rgb(0x39434F)),
             hover: pick(dark, Color32::from_rgb(0xEB, 0xEB, 0xEB), Color32::from_rgb(0x42, 0x42, 0x42)),
             pressed: pick(dark, Color32::from_rgb(0xDD, 0xDD, 0xDD), Color32::from_rgb(0x4D, 0x4D, 0x4D)),
             separator: pick(dark, Color32::from_rgb(0xE0, 0xE0, 0xE0), Color32::from_rgb(0x48, 0x48, 0x48)),
@@ -235,11 +235,11 @@ impl Tokens {
             header_text: pick(dark, Color32::from_rgb(0x42, 0x42, 0x42), Color32::from_rgb(0xCC, 0xCC, 0xCC)),
             header_line: pick(dark, Color32::from_rgb(0xD6, 0xD6, 0xD6), Color32::from_rgb(0x45, 0x45, 0x45)),
             header_sel_bg: pick(dark, Color32::from_rgb(0xE1, 0xE1, 0xE1), Color32::from_rgb(0x45, 0x45, 0x45)),
-            header_sel_text: pick(dark, rgb(0x59309C), rgb(0xC4B5FD)),
-            header_all_bg: pick(dark, rgb(0xE0D0F6), rgb(0x493364)),
-            sel_fill: pick(dark, Color32::from_rgba_unmultiplied(0x69, 0x39, 0xB5, 0x1C), Color32::from_rgba_unmultiplied(0x69, 0x39, 0xB5, 0x24)),
-            active_row: pick(dark, Color32::from_rgba_unmultiplied(0x69, 0x39, 0xB5, 0x2C), Color32::from_rgba_unmultiplied(0xA7, 0x8B, 0xFA, 0x30)),
-            sel_border: rgb(0x6939B5),
+            header_sel_text: pick(dark, rgb(0x374151), rgb(0xDCE4ED)),
+            header_all_bg: pick(dark, rgb(0xD7DEE7), rgb(0x455363)),
+            sel_fill: pick(dark, Color32::from_rgba_unmultiplied(0x4B, 0x55, 0x63, 0x1C), Color32::from_rgba_unmultiplied(0x4B, 0x55, 0x63, 0x24)),
+            active_row: pick(dark, Color32::from_rgba_unmultiplied(0x4B, 0x55, 0x63, 0x2C), Color32::from_rgba_unmultiplied(0x4B, 0x55, 0x63, 0x30)),
+            sel_border: rgb(0x4B5563),
             input_bg: pick(dark, Color32::WHITE, Color32::from_rgb(0x1F, 0x1F, 0x1F)),
             input_border: pick(dark, Color32::from_rgb(0xD1, 0xD1, 0xD1), Color32::from_rgb(0x50, 0x50, 0x50)),
             tab_bar: pick(dark, Color32::from_rgb(0xF3, 0xF3, 0xF3), Color32::from_rgb(0x29, 0x29, 0x29)),
@@ -248,7 +248,7 @@ impl Tokens {
             cell_text: Color32::BLACK,
             menu_bg: pick(dark, Color32::WHITE, Color32::from_rgb(0x30, 0x30, 0x30)),
             shadow: pick(dark, Color32::from_black_alpha(40), Color32::from_black_alpha(90)),
-            danger: pick(dark, Color32::from_rgb(0xC4, 0x2B, 0x1C), Color32::from_rgb(0xFF, 0x95, 0x85)),
+            danger: pick(dark, rgb(0xB42318), rgb(0xFF9585)),
             error_check_green: pick(dark, Color32::from_rgb(0x1E, 0x8E, 0x3E), Color32::from_rgb(0x4C, 0xC2, 0x6B)),
             warning_fill: Color32::from_rgb(0xF2, 0xB7, 0x05),
             warning_ink: Color32::BLACK,
@@ -256,7 +256,7 @@ impl Tokens {
             notice_warn_border: pick(dark, Color32::from_rgb(0xF0, 0xC3, 0x6E), Color32::from_rgb(0x7A, 0x67, 0x30)),
             notice_info_bg: pick(dark, Color32::from_rgb(0xEA, 0xF2, 0xFB), Color32::from_rgb(0x24, 0x33, 0x44)),
             notice_info_border: pick(dark, Color32::from_rgb(0xB9, 0xD2, 0xEC), Color32::from_rgb(0x3B, 0x55, 0x72)),
-            on_accent: pick(dark, rgb(0xFFFFFF), rgb(0x171322)),
+            on_accent: pick(dark, rgb(0xFFFFFF), rgb(0x20242B)),
             cat: pick(
                 dark,
                 [rgb(0x2F6FCF), rgb(0x1E8A4C), rgb(0xC8601A), rgb(0xC8372D), rgb(0x8350C8), rgb(0x13808A), rgb(0x9C6C00), rgb(0x5A6B7D)],
@@ -296,20 +296,10 @@ impl Tokens {
         }
     }
 
-    /// Saturated violet only on the top title bar and tab strip. The light and dark
-    /// document surfaces, popups and ribbon controls retain their ordinary palette.
-    pub(crate) fn top_bar(self) -> Tokens {
-        Tokens {
-            window: rgb(0x7C3AED),
-            text: Color32::WHITE,
-            text_dim: rgb(0xF3EAFF),
-            text_disabled: rgb(0xBDA1EB),
-            accent: rgb(0xF3EAFF),
-            on_accent: rgb(0x3B0764),
-            hover: rgb(0x6D28D9),
-            pressed: rgb(0x5B21B6),
-            ..self
-        }
+    /// Brand colour is a background of the rounded ribbon card only, not the
+    /// title bar, tab strip, formula bar, menus or workbook surfaces.
+    pub(crate) fn ribbon_card_fill(&self) -> Color32 {
+        pick(self.dark, rgb(0xE9D8FA), rgb(0x44266B))
     }
 
     pub fn get(ctx: &egui::Context) -> Tokens {
@@ -414,6 +404,7 @@ mod contrast_tests {
         let surfaces = [
             ("window", t.window),
             ("ribbon", t.ribbon),
+            ("violet ribbon card", t.ribbon_card_fill()),
             ("menu", t.menu_bg),
             ("input", t.input_bg),
             ("status bar", t.status_bar),
@@ -429,7 +420,7 @@ mod contrast_tests {
         }
         add("text on pressed", t.text, t.pressed, TEXT);
         add("accent text (File, contextual tabs) on window", t.accent, t.window, TEXT);
-        for (name, bg) in [("ribbon", t.ribbon), ("menu", t.menu_bg), ("hover", t.hover), ("pressed", t.pressed)] {
+        for (name, bg) in [("ribbon", t.ribbon), ("violet card", t.ribbon_card_fill()), ("menu", t.menu_bg), ("hover", t.hover), ("pressed", t.pressed)] {
             for c in Cat::ALL {
                 add(&format!("{c:?} icon colour on {name}"), t.cat(c), bg, GLYPH);
             }
@@ -506,19 +497,18 @@ mod contrast_tests {
     }
 
     #[test]
-    fn axiomorph_violet_keeps_the_sheet_neutral() {
+    fn violet_is_confined_to_the_ribbon_card_background() {
         let (light, dark) = (Tokens::light(), Tokens::dark());
-        assert_eq!(light.accent, rgb(0x6939B5));
-        assert_eq!(dark.accent, rgb(0xA78BFA));
-        assert_eq!(light.top_bar().window, rgb(0x7C3AED));
-        assert_eq!(dark.top_bar().window, rgb(0x7C3AED));
-        assert!(contrast(light.top_bar().text, light.top_bar().window) >= 4.5);
-        assert!(contrast(light.top_bar().text_dim, light.top_bar().window) >= 4.5);
-        assert_eq!(light.ribbon, Color32::WHITE);
-        assert_eq!(light.grid_bg, Color32::WHITE);
-        assert_eq!(dark.grid_bg, Color32::WHITE);
-        assert_eq!(light.cell_text, Color32::BLACK);
-        assert_eq!(dark.cell_text, Color32::BLACK);
+        assert_eq!(light.ribbon_card_fill(), rgb(0xE9D8FA));
+        assert_eq!(dark.ribbon_card_fill(), rgb(0x44266B));
+        for t in [light, dark] {
+            assert_ne!(t.window, t.ribbon_card_fill());
+            assert_ne!(t.ribbon, t.ribbon_card_fill());
+            assert_ne!(t.menu_bg, t.ribbon_card_fill());
+            assert_ne!(t.input_bg, t.ribbon_card_fill());
+            assert_eq!(t.grid_bg, Color32::WHITE);
+            assert_eq!(t.cell_text, Color32::BLACK);
+        }
     }
 
     #[test]

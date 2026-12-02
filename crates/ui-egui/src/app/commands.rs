@@ -131,10 +131,14 @@ impl SheetApp {
     pub fn run_or_alert(&mut self, id: &str, params: Json) {
         // Saving a tensor workbook to its former CSV/XLSX path cannot preserve it.
         // Ask for a native destination instead of offering an impossible save.
-        if id == "file.save" && params.get("path").is_none() && self.native_save_required()
-            && self.session.active().and_then(|d| d.path.as_deref()).is_none_or(|p| {
-                std::path::Path::new(p).extension().and_then(|x| x.to_str()).is_none_or(|x| !x.eq_ignore_ascii_case("json"))
-            })
+        if id == "file.save"
+            && params.get("path").is_none()
+            && self.native_save_required()
+            && self
+                .session
+                .active()
+                .and_then(|d| d.path.as_deref())
+                .is_none_or(|p| std::path::Path::new(p).extension().and_then(|x| x.to_str()).is_none_or(|x| !x.eq_ignore_ascii_case("json")))
         {
             self.open_dialog("saveAs", json!({"format": "json"}));
             return;
@@ -513,7 +517,8 @@ impl SheetApp {
                 if let Some(pick) = &self.services.pick_save {
                     if let Some(path) = pick(&suggested) {
                         let path = if std::path::Path::new(&path).extension().is_none() { format!("{path}.{ext}") } else { path };
-                        if native && std::path::Path::new(&path).extension().and_then(|x| x.to_str()).is_none_or(|x| !x.eq_ignore_ascii_case("json")) {
+                        if native && std::path::Path::new(&path).extension().and_then(|x| x.to_str()).is_none_or(|x| !x.eq_ignore_ascii_case("json"))
+                        {
                             self.alert("Choose a .json filename to preserve native tensor data.".into());
                         } else {
                             self.run_or_alert("file.save", json!({"path": path}));

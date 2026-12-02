@@ -192,7 +192,9 @@ pub fn show(app: &mut SheetApp, ctx: &egui::Context) {
         "pasteSpecial" => 480.0,
         _ => 380.0,
     };
-    let window_id = egui::Id::unique("dialog").with(&d.name);
+    let tensor_window = matches!(d.name.as_str(), "tensorExplorer" | "tensorWorkspace");
+    // Do not interpret the old persisted centre pivot as a top-left position.
+    let window_id = if tensor_window { egui::Id::unique("tensor_dialog").with(&d.name) } else { egui::Id::unique("dialog").with(&d.name) };
     let window = egui::Window::new(app.ui.language.tr(&d.title))
         .id(window_id)
         .collapsible(false)
@@ -203,6 +205,15 @@ pub fn show(app: &mut SheetApp, ctx: &egui::Context) {
         .default_pos(ctx.content_rect().center() + vec2(0.0, -40.0))
         .open(&mut win_open);
     let window = match d.name.as_str() {
+        "tensorExplorer" | "tensorWorkspace" => {
+            let bounds = ctx.content_rect();
+            window
+                .pivot(egui::Align2::LEFT_TOP)
+                .default_pos(bounds.min + vec2(((bounds.width() - width) / 2.0).max(0.0), 24.0))
+                .max_height((bounds.height() - 64.0).max(120.0))
+                .vscroll(true)
+                .drag_to_scroll(egui::scroll_area::DragScroll::Never)
+        }
         "insertPicture" => window.default_height(240.0),
         "advancedFilter" => window.default_height(0.0),
         _ => window,
