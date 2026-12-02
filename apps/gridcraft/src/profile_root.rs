@@ -15,17 +15,21 @@ const PROFILE_FOLDERS: [&str; 2] = [CONTROL_DIR, "logs"];
 /// Returns GridCraft's `craft-nightly` isolation specification, preserving every stable data,
 /// token, Flatpak, and installer boundary.
 pub fn app_spec() -> AppProfileSpec {
+    let mut forbidden = extra_forbidden_roots(|key| std::env::var_os(key));
+    if let Ok(upstream_nightly) = craft_nightly::canonical_profile_root("gridcraft") {
+        forbidden.push(upstream_nightly);
+    }
     AppProfileSpec {
-        app_id: "gridcraft",
-        display_name: "GridCraft",
-        stable_dir_names: &["gridcraft", "GridCraft"],
+        app_id: "axiomorph",
+        display_name: "Axiomorph",
+        stable_dir_names: &["axiomorph", "Axiomorph", "gridcraft", "GridCraft"],
         stable_package_id: gridcraft_ui_egui::channel::APP_ID,
         nightly_package_id: gridcraft_ui_egui::channel::NIGHTLY_PACKAGE_ID,
         profile_root_env: None,
         forbidden_env_vars: &[],
         portable_markers: &[],
         folder_only_entries: &PROFILE_FOLDERS,
-        extra_forbidden_roots: extra_forbidden_roots(|key| std::env::var_os(key)),
+        extra_forbidden_roots: forbidden,
     }
 }
 
@@ -51,6 +55,7 @@ fn extra_forbidden_roots(env: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf>
         }
         if let Some(profile) = non_empty_abs(&env, "USERPROFILE") {
             roots.push(profile.join(".gridcraft"));
+            roots.push(profile.join(".axiomorph"));
         }
         for key in ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"] {
             if let Some(base) = non_empty_abs(&env, key) {
@@ -66,6 +71,7 @@ fn extra_forbidden_roots(env: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf>
         // The stable Flatpak keeps its data in its own per-app folder.
         if let Some(home) = non_empty_abs(&env, "HOME") {
             roots.push(home.join(".var/app/ai.storyteller.gridcraft"));
+            roots.push(home.join(".var/app/io.github.lipinle.axiomorph"));
         }
         roots
     }
@@ -197,9 +203,9 @@ mod tests {
     #[test]
     fn app_spec_preserves_gridcraft_identifiers_and_folder_entries() {
         let spec = app_spec();
-        assert_eq!(spec.app_id, "gridcraft");
-        assert_eq!(spec.display_name, "GridCraft");
-        assert_eq!(spec.stable_dir_names, &["gridcraft", "GridCraft"]);
+        assert_eq!(spec.app_id, "axiomorph");
+        assert_eq!(spec.display_name, "Axiomorph");
+        assert_eq!(spec.stable_dir_names, &["axiomorph", "Axiomorph", "gridcraft", "GridCraft"]);
         assert_eq!(spec.stable_package_id, gridcraft_ui_egui::channel::APP_ID);
         assert_eq!(spec.nightly_package_id, gridcraft_ui_egui::channel::NIGHTLY_PACKAGE_ID);
         assert_eq!(spec.profile_root_env, None);
