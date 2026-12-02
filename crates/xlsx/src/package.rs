@@ -9,12 +9,14 @@ pub use craft_opc::{normalize, resolve, split_dir};
 
 /// Largest decompressed part accepted.
 pub const MAX_PART: u64 = 512 * 1024 * 1024;
-/// Largest total decompressed size read from one package.
+/// Combined decompression budget of the two XLSX package readers.
 pub const MAX_TOTAL: u64 = 1024 * 1024 * 1024;
 /// Most entries accepted in the zip directory.
 pub const MAX_ENTRIES: usize = 200_000;
 
-const LIMITS: craft_opc::Limits = craft_opc::Limits::new(MAX_ENTRIES, MAX_PART, MAX_TOTAL);
+// The pinned readers own independent counters and cannot share a dynamic budget.
+// Partition the existing package budget, including repeated reads and failed work.
+const LIMITS: craft_opc::Limits = craft_opc::Limits::new(MAX_ENTRIES, MAX_PART, MAX_TOTAL / 2);
 
 pub struct Package<'a> {
     opc: craft_opc::LazyPackage<'a>,
@@ -40,7 +42,7 @@ fn error(e: craft_opc::Error) -> IoError {
         E::Zip(m) | E::Write(m) => IoError::Zip(m),
         E::TooManyEntries { declared, .. } => IoError::TooLarge(format!("{declared} zip entries")),
         E::PartTooLarge { part, limit } => IoError::TooLarge(format!("{part} expands to more than {limit} bytes")),
-        E::PackageTooLarge { .. } => IoError::TooLarge("package expands to more than 1 GB".into()),
+        E::PackageTooLarge { limit } => IoError::TooLarge(format!("package reader exceeds {limit} decompressed bytes")),
         E::Xml { part, error } => IoError::Xml(format!("{part}: {error}")),
         e if e.is_limit() => IoError::TooLarge(e.to_string()),
         e => IoError::Zip(e.to_string()),
@@ -57,10 +59,22 @@ pub(crate) fn craft_error(e: craft_xlsx::Error) -> IoError {
     }
 }
 
+/// Check the ZIP headers before either inherited reader inflates a part.
+pub(crate) fn validate_headers(bytes: &[u8]) -> Result<(), IoError> {
+    craft_opc::check_entry_count(bytes, MAX_ENTRIES as u64).map_err(error)?;
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| IoError::Zip(e.to_string()))?;
+    if archive.len() > MAX_ENTRIES {
+        return Err(IoError::TooLarge(format!("{} zip entries", archive.len())));
+    }
+    archive.validate_header_consistency().map_err(|e| IoError::Zip(e.to_string()))
+}
+
 impl<'a> Package<'a> {
     pub fn open(bytes: &'a [u8]) -> Result<Package<'a>, IoError> {
+        validate_headers(bytes)?;
         let opc = craft_opc::LazyPackage::open(bytes, &LIMITS).map_err(error)?;
-        let craft = craft_xlsx::Package::open(bytes, &craft_xlsx::Limits::default()).map_err(craft_error)?;
+        let limits = craft_xlsx::Limits { package: LIMITS, ..craft_xlsx::Limits::default() };
+        let craft = craft_xlsx::Package::open(bytes, &limits).map_err(craft_error)?;
         Ok(Package { opc, craft })
     }
 

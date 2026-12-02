@@ -23,6 +23,18 @@ fn garbage_and_truncation() {
 }
 
 #[test]
+fn mismatched_local_zip_header_is_rejected_before_import() {
+    let bytes = write_xlsx(&gridcraft_model::Workbook::new()).unwrap();
+    assert!(read_xlsx(&bytes).is_ok());
+    assert_eq!(&bytes[..4], b"PK\x03\x04");
+    // The local name begins at byte 30. Leave the central name and payload unchanged.
+    let mut damaged = bytes;
+    damaged[30] ^= 1;
+    assert!(matches!(read_xlsx(&damaged), Err(IoError::Zip(_))));
+    assert!(matches!(crate::read_xlsb(&damaged), Err(IoError::Zip(_))));
+}
+
+#[test]
 fn missing_parts() {
     // No workbook at all.
     let z = make_zip(&[("[Content_Types].xml", super::CT.as_bytes())]);

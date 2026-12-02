@@ -116,6 +116,7 @@ fn import_defined_names(book: &craft_xlsx::Workbook, file_to_model: &[Option<usi
 /// Imports worksheet cell values, formulas, defined names, and merged cells. Number formats are
 /// omitted; dates remain serial numbers with the workbook's original date system. Inspect warnings.
 pub fn read_xlsb(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
+    crate::package::validate_headers(bytes)?;
     let limits = import_limits();
     let mut package = craft_xlsx::Package::open(bytes, &limits).map_err(map_error)?;
     if !package.is_binary() {
