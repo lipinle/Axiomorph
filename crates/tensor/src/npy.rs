@@ -153,6 +153,68 @@ pub fn encode_npy(tensor: &Tensor) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+
+const MAX_ARCHIVE_ENTRIES: usize = 32;
+const MAX_ARCHIVE_BYTES: usize = crate::MAX_ELEMENTS * 8 + MAX_ARCHIVE_ENTRIES * (MAX_HEADER + 12);
+const ARCHIVE_LIMITS: craft_opc::Limits = craft_opc::Limits::new(MAX_ARCHIVE_ENTRIES, MAX_ARCHIVE_BYTES as u64, MAX_ARCHIVE_BYTES as u64);
+
+fn archive_error(e: craft_opc::Error) -> TensorError {
+    if e.is_limit() { TensorError::Budget } else { TensorError::Shape("invalid NPZ archive".into()) }
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 128 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// Load a bounded archive of named NPY tensors. Never extract files or evaluate Python.
+/// Names are restricted to simple ASCII identifiers. All entries must be supported.
+pub fn decode_npz(bytes: &[u8]) -> Result<Vec<(String, Tensor)>> {
+    if bytes.len() > MAX_ARCHIVE_BYTES {
+        return Err(TensorError::Budget);
+    }
+    let mut archive = craft_opc::LazyPackage::open(bytes, &ARCHIVE_LIMITS).map_err(archive_error)?;
+    let names: Vec<String> = archive.names().into_iter().map(str::to_owned).collect();
+    if names.is_empty() || names.len() > MAX_ARCHIVE_ENTRIES {
+        return Err(invalid());
+    }
+    let mut total = 0_usize;
+    let mut tensors = Vec::new();
+    for path in names {
+        let name = path.strip_suffix(".npy").filter(|name| valid_name(name)).ok_or_else(invalid)?;
+        if tensors.iter().any(|(existing, _)| existing == name) {
+            return Err(invalid());
+        }
+        let data = archive.read(&path).map_err(archive_error)?.ok_or_else(invalid)?;
+        let tensor = decode_npy(&data)?;
+        total = total.checked_add(tensor.len()).filter(|&n| n <= crate::MAX_ELEMENTS).ok_or(TensorError::Budget)?;
+        tensors.push((name.to_owned(), tensor));
+    }
+    Ok(tensors)
+}
+
+/// Encode a bounded named collection as a deflated NPZ archive.
+pub fn encode_npz(tensors: &[(&str, &Tensor)]) -> Result<Vec<u8>> {
+    if tensors.is_empty() || tensors.len() > MAX_ARCHIVE_ENTRIES {
+        return Err(invalid());
+    }
+    let mut total = 0_usize;
+    for (i, &(name, tensor)) in tensors.iter().enumerate() {
+        if !valid_name(name) || tensors[..i].iter().any(|&(previous, _)| previous == name) {
+            return Err(invalid());
+        }
+        total = total.checked_add(tensor.len()).filter(|&n| n <= crate::MAX_ELEMENTS).ok_or(TensorError::Budget)?;
+    }
+    let mut archive = craft_opc::ZipOut::new();
+    for &(name, tensor) in tensors {
+        archive.add(&format!("{name}.npy"), &encode_npy(tensor)?, craft_opc::Compression::Deflate).map_err(archive_error)?;
+    }
+    let bytes = archive.finish().map_err(archive_error)?;
+    if bytes.len() > MAX_ARCHIVE_BYTES {
+        return Err(TensorError::Budget);
+    }
+    Ok(bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,6 +241,21 @@ mod tests {
         assert!(header_fields("{'descr': '|O', 'fortran_order': False, 'shape': (), }").is_err());
         assert!(header_fields("{'descr': '<f8', 'fortran_order': True, 'shape': (), }").is_err());
         assert!(header_fields("{'descr': '<f8', 'descr': '<f8', 'fortran_order': False, 'shape': (), }").is_err());
+    }
+
+    #[test]
+    fn npz_named_tensors_round_trip() {
+        let scalar = Tensor::scalar(-0.0).unwrap();
+        let vector = Tensor::from_values(&[2], vec![1., 2.]).unwrap();
+        let bytes = encode_npz(&[("scalar", &scalar), ("vector", &vector)]).unwrap();
+        let tensors = decode_npz(&bytes).unwrap();
+        assert_eq!(tensors.len(), 2);
+        assert_eq!(tensors[0].0, "scalar");
+        assert_eq!(tensors[0].1.values()[0].to_bits(), (-0.0_f64).to_bits());
+        assert_eq!(tensors[1].0, "vector");
+        assert_eq!(tensors[1].1.values(), vec![1., 2.]);
+        assert!(encode_npz(&[("../escape", &scalar)]).is_err());
+        assert!(encode_npz(&[("same", &scalar), ("same", &vector)]).is_err());
     }
 
     #[test]
