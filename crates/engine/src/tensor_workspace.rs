@@ -27,6 +27,7 @@ impl TensorLink {
 pub(crate) fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!("file.tensorImport", "Import NumPy Tensor", [], None, "{path, sheet, cell, doc?}", has_doc, import_tensor),
+        cmd!(noundo "file.tensorExportValues", "Export Tensor Numeric Snapshot", [], None, "{path, sheet, cell, doc?}", has_doc, export_values),
         cmd!(noundo "file.tensorExport", "Export NumPy Tensor", [], None, "{path, sheet, cell, doc?, name?, count?}", has_doc, export_tensor),
         cmd!(query "workspace.tensorDocuments", "Tensor Workspace Documents", [], None, "{} -> open workbook IDs and titles", has_doc, documents),
         cmd!(query "workspace.tensorLinks", "Tensor Workspace Links", [], None, "{} -> persistent destination links and status", has_doc, links),
@@ -331,6 +332,42 @@ fn export_tensor(s: &mut Session, p: &Json) -> Result<Json> {
     .map_err(|e| error(e.to_string()))?;
     crate::io::write_new_file(path, &bytes)?;
     Ok(json!({"exported":true,"count":count,"bytes":bytes.len()}))
+}
+
+/// Explicitly export an independent, ordinary workbook containing only numeric values.
+const MAX_SNAPSHOT_CELLS: usize = 100_000;
+
+fn export_values(s: &mut Session, p: &Json) -> Result<Json> {
+    let (si, at) = tensor_file_target(s, p)?;
+    let path = required(p, "path")?;
+    let ext = std::path::Path::new(path).extension().and_then(|ext| ext.to_str()).map(str::to_ascii_lowercase);
+    if !matches!(ext.as_deref(), Some("xlsx" | "csv" | "tsv" | "html")) {
+        return Err(error("Numeric snapshots require .xlsx, .csv, .tsv or .html"));
+    }
+    let d = s.doc()?;
+    let source = d.wb.sheet(si).ok_or_else(|| error("Worksheet is missing"))?;
+    let value = source.value(at);
+    let tensor = value.as_text().and_then(|key| d.wb.tensors.get(key)).ok_or_else(|| error("Choose a native tensor cell"))?;
+    let (rows, cols) = match tensor.shape() {
+        [] => (1, 1),
+        [n] => (*n, 1),
+        [r, c] => (*r, *c),
+        _ => return Err(error("Numeric snapshots require rank 0–2; reshape or slice explicitly first")),
+    };
+    if rows > MAX_ROWS as usize || cols > MAX_COLS as usize || tensor.len() > MAX_SNAPSHOT_CELLS {
+        return Err(error("Numeric snapshot exceeds worksheet bounds or 100,000 cells; use NPY/NPZ or export a smaller slice"));
+    }
+    let mut wb = Workbook::new();
+    let sheet = wb.sheet_mut(0).ok_or_else(|| error("Cannot create snapshot worksheet"))?;
+    for (i, &v) in tensor.values().iter().enumerate() {
+        sheet.set_cell(CellRef::new((i / cols) as u32, (i % cols) as u32), Cell::value(Value::number(v)));
+    }
+    let bytes = match ext.as_deref() {
+        Some("csv" | "tsv") => crate::io::csv_values_bytes(&wb)?,
+        _ => crate::io::save_bytes(&wb, path)?,
+    };
+    crate::io::write_new_file(path, &bytes)?;
+    Ok(json!({"exported":true,"rows":rows,"columns":cols,"bytes":bytes.len(),"valuesOnly":true}))
 }
 
 fn selected_source(p: &Json) -> Result<u64> {
@@ -671,6 +708,23 @@ mod tests {
         assert!(s.doc().unwrap().wb.sheet(0).unwrap().value(CellRef::new(0, 0)).is_empty());
         s.execute("edit.redo", json!({})).unwrap();
         assert!(!s.doc().unwrap().wb.tensors.is_empty());
+    }
+
+    #[test]
+    fn numeric_snapshot_is_independent_and_no_clobber() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("snapshot.xlsx");
+        let mut s = Session::new();
+        book(&mut s);
+        set(&mut s, "A1", "=TENSOR.FULL(\"2,3\",7)");
+        let before = s.doc().unwrap().wb.clone();
+        let params = json!({"path":out,"sheet":"Sheet1","cell":"A1"});
+        assert_eq!(s.execute("file.tensorExportValues", params.clone()).unwrap()["rows"], 2);
+        assert!(s.execute("file.tensorExportValues", params).is_err());
+        let (wb, _) = crate::io::open_bytes("snapshot.xlsx", &std::fs::read(&out).unwrap()).unwrap();
+        assert!(wb.tensors.is_empty());
+        assert_eq!(wb.sheet(0).unwrap().value(CellRef::new(1, 2)), Value::number(7.));
+        assert!(Arc::ptr_eq(&before, &s.doc().unwrap().wb));
     }
 
     #[test]

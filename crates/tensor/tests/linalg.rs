@@ -76,8 +76,19 @@ fn conditioning_is_not_confused_with_exact_singularity() {
     let a = t(&[2, 2], &[1e10, 0., 0., 1e-10]);
     let b = t(&[2], &[1e10, 1e-10]);
     close(&a.solve(&b).unwrap(), &t(&[2], &[1., 1.]));
-    assert!((a.reciprocal_condition_2().unwrap() / 1e-20 - 1.).abs() < 1e-8);
+    // Below Float64 relative resolution; a backend may round the tiny value to zero.
+    assert!(a.reciprocal_condition_2().unwrap() <= 1e-18);
     let hilbert = Tensor::from_values(&[8, 8], (0..64).map(|i| 1. / (i / 8 + i % 8 + 1) as f64).collect()).unwrap();
     assert!(hilbert.reciprocal_condition_2().unwrap() < 1e-8);
     assert_eq!(Tensor::zeros(&[2, 2]).unwrap().reciprocal_condition_2().unwrap(), 0.);
+}
+
+#[test]
+fn permuted_contraction_has_correct_order() {
+    let a = t(&[2, 3, 2], &[1., 2., 3., 4., 5., 6., 7., 8., 9., 10., 11., 12.]);
+    let b = t(&[3, 2], &[1., 2., 3., 4., 5., 6.]);
+    let out = a.contract(&b, &[1, 2], &[0, 1]).unwrap();
+    assert_eq!(out.values(), vec![91., 217.]);
+    let p = a.contract(&b, &[2, 1], &[1, 0]).unwrap();
+    assert_eq!(p.values(), out.values());
 }

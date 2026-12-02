@@ -30,7 +30,7 @@ pub enum TensorError {
     Budget,
     #[error("non-finite input or result")]
     NonFinite,
-    #[error("singular or numerically rank-deficient matrix")]
+    #[error("singular matrix (computed zero pivot)")]
     Singular,
     #[error("numerical decomposition failed to converge")]
     Convergence,

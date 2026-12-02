@@ -1,6 +1,5 @@
 use crate::{Result, Tensor, TensorError, shape};
 use faer::Mat;
-use ndarray::IxDyn;
 
 fn dims(t: &Tensor, axes: &[usize]) -> Vec<usize> {
     axes.iter().map(|&i| t.shape()[i]).collect()
@@ -33,33 +32,7 @@ pub(crate) fn contract(a: &Tensor, b: &Tensor, left: &[usize], right: &[usize]) 
     if a.len().checked_add(b.len()).and_then(|v| v.checked_add(n * 2)).is_none_or(|v| v > MAX_EXPLICIT_ELEMENTS) {
         return Err(TensorError::Budget);
     }
-    // Index permuted views directly into faer's column-major matrices. Do not
-    // materialize a separate row-major copy of each reordered operand.
-    let av = a.view()?.permuted_axes(IxDyn(&ao)).into_shape_with_order((m, k));
-    let bv = b.view()?.permuted_axes(IxDyn(&bo)).into_shape_with_order((k, p));
-    // Noncontiguous permutations cannot always be reshaped without copying.
-    // Fall back to bounded index decoding instead of allocating those copies.
-    let av = match av {
-        Ok(v) => v,
-        Err(_) => return contract_permuted(a, b, &ao, &bo, [m, k, p], &out),
-    };
-    let bv = match bv {
-        Ok(v) => v,
-        Err(_) => return contract_permuted(a, b, &ao, &bo, [m, k, p], &out),
-    };
-    let am = Mat::<f64>::from_fn(m, k, |i, j| av[(i, j)]);
-    let bm = Mat::<f64>::from_fn(k, p, |i, j| bv[(i, j)]);
-    let product = &am * &bm;
-    drop(am);
-    drop(bm);
-    let mut values = Vec::new();
-    values.try_reserve_exact(n).map_err(|_| TensorError::Budget)?;
-    for i in 0..m {
-        for j in 0..p {
-            values.push(product[(i, j)]);
-        }
-    }
-    Tensor::from_values(&out, values)
+    contract_permuted(a, b, &ao, &bo, [m, k, p], &out)
 }
 
 // Convert a linear index in a permuted shape back to the original row-major
@@ -83,12 +56,19 @@ fn strides(dims: &[usize]) -> Vec<usize> {
     out
 }
 
+fn matrix_from_axes(t: &Tensor, axes: &[usize], rows: usize, cols: usize) -> Mat<f64> {
+    let values = t.data.values();
+    if axes.iter().copied().eq(0..axes.len()) {
+        return Mat::from_fn(rows, cols, |i, j| values[i * cols + j]);
+    }
+    let strides = strides(t.shape());
+    Mat::from_fn(rows, cols, |i, j| values[permuted_offset(i * cols + j, axes, t.shape(), &strides)])
+}
+
 fn contract_permuted(a: &Tensor, b: &Tensor, ao: &[usize], bo: &[usize], sizes: [usize; 3], out: &[usize]) -> Result<Tensor> {
     let [m, k, p] = sizes;
-    let sa = strides(a.shape());
-    let sb = strides(b.shape());
-    let am = Mat::<f64>::from_fn(m, k, |i, j| a.data.values()[permuted_offset(i * k + j, ao, a.shape(), &sa)]);
-    let bm = Mat::<f64>::from_fn(k, p, |i, j| b.data.values()[permuted_offset(i * p + j, bo, b.shape(), &sb)]);
+    let am = matrix_from_axes(a, ao, m, k);
+    let bm = matrix_from_axes(b, bo, k, p);
     let product = &am * &bm;
     drop(am);
     drop(bm);

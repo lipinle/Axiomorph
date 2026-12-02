@@ -266,8 +266,12 @@ pub(super) fn explorer(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &m
             if ui.add_enabled(ready && has_tensor, egui::Button::new("Export tensor(s) to new file")).clicked() {
                 app.run_or_alert("file.tensorExport", export_params);
             }
+            if ui.add_enabled(ready && has_tensor, egui::Button::new("Export numeric snapshot")).clicked() {
+                app.run_or_alert("file.tensorExportValues", params);
+            }
         });
         ui.label("NPZ import and multi-row export use entry names in the next column. Export never overwrites a file.");
+        ui.label("Numeric snapshot: .xlsx/.csv/.tsv/.html, rank 0–2, up to 100,000 cells; values only. Use NPY for exact Float64 bits.");
         ui.separator();
     }
     let Some((key, t)) = selected_tensor(app, d) else {
