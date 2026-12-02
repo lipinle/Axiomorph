@@ -1,4 +1,4 @@
-//! The one place a GridCraft data root is resolved, so the nightly profile and the platform
+//! The one place a Axiomorph data root is resolved, so the nightly profile and the platform
 //! default can never disagree.
 //!
 //! Everything the desktop writes about the user lives under [`config_dir`]: `ui.json`,
@@ -12,13 +12,13 @@ use std::path::PathBuf;
 
 fn default_config_dir(platform: &str, env: &impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     match platform {
-        "macos" => env("HOME").map(|h| PathBuf::from(h).join("Library/Application Support/GridCraft")),
-        "windows" => env("APPDATA").map(|a| PathBuf::from(a).join("GridCraft")),
+        "macos" => env("HOME").map(|h| PathBuf::from(h).join("Library/Application Support/Axiomorph")),
+        "windows" => env("APPDATA").map(|a| PathBuf::from(a).join("Axiomorph")),
         _ => env("XDG_CONFIG_HOME")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .or_else(|| env("HOME").map(|h| PathBuf::from(h).join(".config")))
-            .map(|c| c.join("gridcraft")),
+            .map(|c| c.join("axiomorph")),
     }
 }
 
@@ -51,20 +51,20 @@ mod tests {
     }
 
     #[test]
-    fn each_platform_keeps_its_published_folder() {
+    fn each_platform_uses_independent_axiomorph_folder() {
         // The base is joined with the host's own separator, so these hold on any machine the gate
         // runs on: what each platform publishes is the folder name, not how the host spells a slash.
         let appdata = PathBuf::from(r"C:\Users\u\AppData\Roaming");
-        assert_eq!(config_dir_for("windows", &env(&[("APPDATA", &appdata.to_string_lossy())]), None), Some(appdata.join("GridCraft")));
+        assert_eq!(config_dir_for("windows", &env(&[("APPDATA", &appdata.to_string_lossy())]), None), Some(appdata.join("Axiomorph")));
         let home = PathBuf::from("/home/u");
         assert_eq!(
             config_dir_for("macos", &env(&[("HOME", &home.to_string_lossy())]), None),
-            Some(home.join("Library/Application Support/GridCraft"))
+            Some(home.join("Library/Application Support/Axiomorph"))
         );
-        assert_eq!(config_dir_for("linux", &env(&[("HOME", &home.to_string_lossy())]), None), Some(home.join(".config").join("gridcraft")));
+        assert_eq!(config_dir_for("linux", &env(&[("HOME", &home.to_string_lossy())]), None), Some(home.join(".config").join("axiomorph")));
         assert_eq!(
             config_dir_for("linux", &env(&[("XDG_CONFIG_HOME", "/xdg"), ("HOME", &home.to_string_lossy())]), None),
-            Some(PathBuf::from("/xdg").join("gridcraft"))
+            Some(PathBuf::from("/xdg").join("axiomorph"))
         );
         assert_eq!(config_dir_for("linux", &env(&[("XDG_CONFIG_HOME", "")]), None), None);
     }
@@ -75,11 +75,11 @@ mod tests {
         let home_str = home.to_string_lossy().into_owned();
         assert_eq!(
             config_dir_for("linux", &env(&[("XDG_CONFIG_HOME", ""), ("HOME", &home_str)]), None),
-            Some(home.join(".config").join("gridcraft"))
+            Some(home.join(".config").join("axiomorph"))
         );
         assert_eq!(
             config_dir_for("linux", &env(&[("XDG_CONFIG_HOME", "/xdg"), ("HOME", &home_str)]), None),
-            Some(PathBuf::from("/xdg").join("gridcraft"))
+            Some(PathBuf::from("/xdg").join("axiomorph"))
         );
     }
 
