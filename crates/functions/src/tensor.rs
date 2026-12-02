@@ -354,7 +354,8 @@ fn flatten(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
 fn cholesky(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     let t = load(c, at(a, 0)?)?;
     charge_factor(c, &t, 0)?;
-    encode(&t.cholesky().map_err(map_error)?, c)
+    charge(c, 2 * t.len() as u64)?;
+    encode_precharged(&t.cholesky().map_err(map_error)?, c)
 }
 
 fn pinv(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
@@ -362,7 +363,8 @@ fn pinv(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     let t = load(c, at(a, 0)?)?;
     charge_factor(c, &t, 0)?;
     charge_factor(c, &t, 0)?;
-    encode(&t.pseudoinverse(rtol).map_err(map_error)?, c)
+    charge(c, 2 * t.len() as u64)?;
+    encode_precharged(&t.pseudoinverse(rtol).map_err(map_error)?, c)
 }
 
 fn sum(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
@@ -466,8 +468,11 @@ fn qr(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     }
     let t = load(c, at(a, 0)?)?;
     charge_factor(c, &t, 0)?;
+    let [m, n] = t.shape() else { return Err(CellError::Value) };
+    let output = *m.min(n) * if part.eq_ignore_ascii_case("Q") { *m } else { *n };
+    charge(c, 2 * output as u64)?;
     let factors = t.qr().map_err(map_error)?;
-    encode(if part.eq_ignore_ascii_case("Q") { &factors.q } else { &factors.r }, c)
+    encode_precharged(if part.eq_ignore_ascii_case("Q") { &factors.q } else { &factors.r }, c)
 }
 
 fn svd(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
@@ -477,11 +482,16 @@ fn svd(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     }
     let t = load(c, at(a, 0)?)?;
     charge_factor(c, &t, 0)?;
+    let [m, n] = t.shape() else { return Err(CellError::Value) };
+    let k = *m.min(n);
     if part.eq_ignore_ascii_case("S") {
-        return encode(&t.singular_values().map_err(map_error)?, c);
+        charge(c, 2 * k as u64)?;
+        return encode_precharged(&t.singular_values().map_err(map_error)?, c);
     }
+    let output = k * if part.eq_ignore_ascii_case("U") { *m } else { *n };
+    charge(c, 2 * output as u64)?;
     let factors = t.svd().map_err(map_error)?;
-    encode(if part.eq_ignore_ascii_case("U") { &factors.u } else { &factors.v }, c)
+    encode_precharged(if part.eq_ignore_ascii_case("U") { &factors.u } else { &factors.v }, c)
 }
 
 fn matrix_rank(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
@@ -493,7 +503,7 @@ fn matrix_rank(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
 
 fn norm(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     let t = load(c, at(a, 0)?)?;
-    charge(c, 65536 + t.len() as u64)?;
+    charge(c, 65536 + 2 * t.len() as u64)?;
     Ok(Value::number(t.frobenius_norm().map_err(map_error)?))
 }
 
@@ -507,7 +517,8 @@ fn inv(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     let t = load(c, at(a, 0)?)?;
     let cols = t.shape().first().copied().ok_or(CellError::Value)?;
     charge_factor(c, &t, cols)?;
-    encode(&t.inverse().map_err(map_error)?, c)
+    charge(c, 2 * t.len() as u64)?;
+    encode_precharged(&t.inverse().map_err(map_error)?, c)
 }
 fn det(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     let t = load(c, at(a, 0)?)?;
@@ -523,7 +534,8 @@ fn solve(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
         _ => return Err(CellError::Value),
     };
     charge_factor(c, &t, cols)?;
-    encode(&t.solve(&rhs).map_err(map_error)?, c)
+    charge(c, 2 * rhs.len() as u64)?;
+    encode_precharged(&t.solve(&rhs).map_err(map_error)?, c)
 }
 
 pub(crate) fn specs() -> Vec<FnSpec> {

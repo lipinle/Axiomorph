@@ -55,6 +55,12 @@ fn square(t: &Tensor) -> Result<usize> {
     Ok(t.shape()[0])
 }
 
+// At a zero relative cutoff, a positive singular value must not be dropped
+// merely because its ratio to the largest underflows to zero.
+fn retained_singular_value(value: f64, largest: f64, rtol: f64) -> bool {
+    if rtol == 0. { value > 0. } else { value / largest > rtol }
+}
+
 impl Tensor {
     pub fn identity(n: usize) -> Result<Self> {
         let size = shape::size(&[n, n])?;
@@ -83,9 +89,19 @@ impl Tensor {
         crate::tensor::compensated_sum((0..n).map(|i| values[i * n + i]))
     }
 
-    /// Scaled norm accumulation prevents premature overflow of squared terms.
+    /// Scale before squaring and round to the input scale only once. Repeated
+    /// hypot at the original scale can lose every increment for subnormal lanes.
     pub fn frobenius_norm(&self) -> Result<f64> {
-        let n = self.data.values().iter().fold(0_f64, |a, &b| a.hypot(b));
+        let values = self.data.values();
+        let scale = values.iter().map(|x| x.abs()).fold(0_f64, f64::max);
+        if scale == 0. {
+            return Ok(0.);
+        }
+        let squares = crate::tensor::compensated_sum(values.iter().map(|x| {
+            let normalized = x / scale;
+            normalized * normalized
+        }))?;
+        let n = scale * squares.sqrt();
         if n.is_finite() { Ok(n) } else { Err(TensorError::NonFinite) }
     }
 
@@ -113,7 +129,7 @@ impl Tensor {
         let b = Mat::from_fn(n, cols, |i, j| rv[i * cols + j]);
         let lu = PartialPivLu::new(a.as_ref());
         let u = lu.U();
-        if (0..n).any(|i| !u[(i, i)].is_finite()) {
+        if (0..n).any(|i| (i..n).any(|j| !u[(i, j)].is_finite())) {
             return Err(TensorError::NonFinite);
         }
         if (0..n).any(|i| u[(i, i)] == 0.) {
@@ -198,13 +214,9 @@ impl Tensor {
         if largest != 0. {
             for i in 0..n {
                 for j in 0..m {
-                    let mut sum = 0.;
-                    for p in 0..k {
-                        if s[p] / largest > rtol {
-                            sum += (v[i * k + p] * u[j * k + p]) / s[p];
-                        }
-                    }
-                    out[i * m + j] = sum;
+                    out[i * m + j] = crate::tensor::compensated_sum(
+                        (0..k).filter(|&p| retained_singular_value(s[p], largest, rtol)).map(|p| (v[i * k + p] * u[j * k + p]) / s[p]),
+                    )?;
                 }
             }
         }
@@ -244,6 +256,19 @@ impl Tensor {
         if max == 0. {
             return Ok(0);
         }
-        Ok(s.data.values().iter().filter(|&&x| x / max > rtol).count())
+        Ok(s.data.values().iter().filter(|&&x| retained_singular_value(x, max, rtol)).count())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::retained_singular_value;
+
+    #[test]
+    fn zero_cutoff_keeps_positive_singular_values_even_if_ratio_underflows() {
+        assert!(retained_singular_value(f64::from_bits(1), f64::MAX, 0.));
+        assert!(!retained_singular_value(0., f64::MAX, 0.));
+        assert!(!retained_singular_value(f64::from_bits(1), f64::MAX, 1e-15));
+        assert!(!retained_singular_value(1., 2., 0.5));
     }
 }

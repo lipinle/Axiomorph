@@ -120,3 +120,37 @@ fn pseudoinverse_rectangular_rank_deficient_and_cutoff() {
     assert!(a.pseudoinverse(-1.).is_err());
     assert!(a.pseudoinverse(f64::NAN).is_err());
 }
+
+#[test]
+fn norm_preserves_subnormal_increments_and_rejects_overflow() {
+    let tiny = f64::from_bits(1);
+    assert_eq!(Tensor::full(&[16], tiny).unwrap().frobenius_norm().unwrap().to_bits(), 4);
+    assert_eq!(Tensor::full(&[16], -tiny).unwrap().frobenius_norm().unwrap().to_bits(), 4);
+    let half = f64::MAX / 2.;
+    let expected = half * 2_f64.sqrt();
+    let actual = t(&[2], &[half, -half]).frobenius_norm().unwrap();
+    assert!((actual / expected - 1.).abs() <= 4. * f64::EPSILON);
+    assert_eq!(t(&[2], &[f64::MAX, f64::MAX]).frobenius_norm().unwrap_err(), TensorError::NonFinite);
+    assert_eq!(t(&[2], &[-0., 0.]).frobenius_norm().unwrap().to_bits(), 0);
+}
+
+#[test]
+fn rectangular_factors_and_independent_exact_solutions() {
+    // A = u v^T, u=(1,2), v=(1,2,3); A^+ = v u^T / (5*14).
+    let a = t(&[2, 3], &[1., 2., 3., 2., 4., 6.]);
+    let expected = t(&[3, 2], &[1. / 70., 2. / 70., 2. / 70., 4. / 70., 3. / 70., 6. / 70.]);
+    close(&a.pseudoinverse(1e-10).unwrap(), &expected);
+    let wide = t(&[2, 3], &[1., 0., 2., 0., 3., 4.]);
+    let qr = wide.qr().unwrap();
+    close(&qr.q.matmul(&qr.r).unwrap(), &wide);
+    close(&qr.q.transpose().unwrap().matmul(&qr.q).unwrap(), &Tensor::identity(2).unwrap());
+
+    // Exact diagonal solve with two right-hand sides, including a small pivot.
+    let diagonal = t(&[2, 2], &[8., 0., 0., 0.125]);
+    let rhs = t(&[2, 2], &[16., -24., 0.5, 0.75]);
+    let solution = diagonal.solve(&rhs).unwrap();
+    close(&solution, &t(&[2, 2], &[2., -3., 4., 6.]));
+    close(&diagonal.matmul(&solution).unwrap(), &rhs);
+    assert!(diagonal.matrix_rank(f64::INFINITY).is_err());
+    assert!(diagonal.matrix_rank(1.01).is_err());
+}
