@@ -28,10 +28,10 @@ Remaining: explorer interaction, NPY/NPZ round trips, native JSON save/reopen, u
 
 ## Next work
 
-1. Finish acceptance and prepare the corrected Linux preview.
-2. Improve tensor cell readability and scientific navigation.
-3. Expand numerical differentiation, integration, root finding and eigen methods with bounded work and independent numerical tests.
-4. Evaluate FFT, interpolation, ODE, sparse and complex tensor support separately. Do not promise all features or add GPU dependencies before evidence and review.
+1. Complete foundation hardening and consolidated validation before preparing a corrected Linux preview.
+2. Complete Linux manual acceptance, including existing numerical, persistence, GC and cancellation behavior.
+3. Keep any tensor cell readability fixes display-only; no new mathematical functionality or GPU dependencies during feature freeze.
+4. Document extension contracts and remaining risks, then enter maintenance only after maintainer acceptance.
 
 Keep Linux-first development on the separate branch. Do not merge external PRs, publish tags/releases, or invoke inherited packaging workflows without maintainer approval. Run consolidated checks for functional batches and retry only affected shards. Preserve upstream attribution.
 
@@ -62,3 +62,5 @@ Brand cleanup (first batch): remove seven upstream screenshots and four legacy m
 Seventh hardening batch (source only): cache the TensorStore logical element charge with the index under a single mutex; update on insertion, atomic import and sweep; recover the derived counter after mutex poisoning. Logical payload size becomes an O(1) lookup, including background input/output budget checks. Unknown AXT2 runtime pins and malformed nonlegacy pins disable GC rather than silently dropping roots. Add tests for deduplication, concurrent insertion, poison recovery, import/clone/serialization accounting and missing pins. No feature or dependency changes; no Actions dispatch. Compilation, strict lints, GC behavior and performance remain pending consolidated validation.
 
 Eighth hardening batch (source only): verify that a persistent destination link's exact snapshot payload exists before accepting its binding or refreshing. Undo/redo discard session bindings that no longer match restored destination records; restoring an inert link with redo cannot resurrect its revoked automatic-refresh authorization. Keep unrelated workbook bindings and intact destination bindings. Add regression coverage for lost payloads and undo/redo consent. No new features/dependencies, no Actions dispatch; native and wasm compilation and regression checks remain pending.
+
+Ninth hardening batch (targeted dependency review; source only): update only the locked webpki-root-certs package from 1.0.9 to 1.0.10 for the published trust-store advisory. Both versions' registry metadata and identical dependency lists were checked; no manifest or feature changes. Record source-pin inventory, targeted advisory results, build and workflow trust boundaries and remaining security gates in [dependency security review](docs/dependency-security-review.md). Remove superseded feature-expansion tasks from the current roadmap. Full RustSec audit, Cargo resolution, compiler and consolidated validation are still pending; no Actions requested.
