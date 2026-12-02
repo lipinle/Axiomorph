@@ -1,5 +1,7 @@
 # Releasing GridCraft
 
+> **Axiomorph note:** Historical GridCraft instructions, not an Axiomorph release procedure. Do not run the inherited publishing or signing workflows. The supported Linux preview packaging is documented [on the development branch](https://github.com/lipinle/Axiomorph/blob/automation/axiomorph-24h/docs/releasing.md).
+
 Every push to the `release` branch runs `.github/workflows/release.yml`. The workflow builds
 signed installers for macOS, Windows, Linux, FreeBSD and the web, then creates or updates a
 **draft** GitHub Release named `GridCraft v<version>`. Nobody sees a draft until a maintainer

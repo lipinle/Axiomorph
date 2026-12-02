@@ -92,3 +92,8 @@ Paths and conventions:
 - Run the manual Axiomorph Batch Validation workflow once after a substantial batch, using the selected development branch. Collect all actionable failures before preparing a consolidated fix batch.
 - Every Batch Validation run MUST include `cargo fmt --all -- --check` and `cargo clippy --locked --all-targets -- -D warnings` in addition to build and regression tests. These checks are mandatory, not optional release-only gates; collect their failures in the same batch. Defer nonessential cosmetic refactors to the consolidated fix batch. Never call unchecked code verified.
 - Do not merge or distribute unverified builds. Avoid upstream release workflows and unnecessary platform jobs during Linux-first development.
+
+
+## Axiomorph branch policy
+
+This branch is an older source baseline. The active implementation is on `automation/axiomorph-24h`; its README and ROADMAP define current scope. The inherited Craft standards are retained engineering references, not authorization to operate in upstream repositories. Do not merge external PRs, trigger upstream publishing, or publish tags/releases without maintainer approval. Documentation-only updates need no batch validation.

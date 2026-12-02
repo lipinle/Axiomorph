@@ -1,5 +1,22 @@
 # Axiomorph roadmap
 
+**Updated 2026-12-02.** This branch is an older source baseline with an updated project landing page. The current implementation and authoritative roadmap are on [automation/axiomorph-24h](https://github.com/lipinle/Axiomorph/blob/automation/axiomorph-24h/ROADMAP.md). This documentation-only update does not merge development code into main.
+
+| Stage | Active development status |
+| --- | --- |
+| Tensor engine and workspace | Implemented; prior validation passed |
+| Explorer, NPY/NPZ and linear algebra | Implemented in preview scope |
+| Candidate validation | 20/20 shards passed cumulatively across revisions |
+| Linux AppImage | Built successfully; initial Mint smoke test passed |
+| Numerical extension | 19 additional tensor functions; all five targeted checks passed |
+| Alpha acceptance | Remaining manual tests and packaging of the new source; not released |
+
+See [current validation details and next work](https://github.com/lipinle/Axiomorph/blob/automation/axiomorph-24h/ROADMAP.md) and [the earlier historical log](https://github.com/lipinle/Axiomorph/blob/automation/axiomorph-24h/docs/development-history.md). Do not treat inherited GridCraft release instructions or old branch source as the current Axiomorph preview.
+
+## Original main-branch plan (historical)
+
+# Axiomorph roadmap
+
 Goal: a focused scientific spreadsheet for mathematics and coordinated tensor calculations, built on the inherited Rust engine. Keep the first release small.
 
 | Stage | Scope | Acceptance |
