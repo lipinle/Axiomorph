@@ -4,6 +4,8 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/../env.sh"
 : "${APPIMAGETOOL:?Set APPIMAGETOOL to a trusted local executable}"
+: "${APPIMAGE_RUNTIME:?Set APPIMAGE_RUNTIME to a trusted local runtime}"
+[[ "$APPIMAGE_RUNTIME" == /* && -f "$APPIMAGE_RUNTIME" && -r "$APPIMAGE_RUNTIME" ]] || { echo "AppImage runtime must be a trusted absolute file path" >&2; exit 2; }
 [[ "$APPIMAGETOOL" == /* && -f "$APPIMAGETOOL" && -x "$APPIMAGETOOL" ]] || { echo "appimagetool must be an absolute path to a trusted executable" >&2; exit 2; }
 [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] || { echo "Linux x86_64 preview only" >&2; exit 2; }
 [[ -z "${GRIDCRAFT_BUILD_CHANNEL:-}" || "$GRIDCRAFT_BUILD_CHANNEL" == stable ]] || { echo "Nightly build not supported" >&2; exit 2; }
@@ -20,8 +22,11 @@ stage="$tmp/Axiomorph.AppDir"
 id=io.github.lipinle.axiomorph
 install -Dm755 "$CARGO_TARGET_DIR/release/gridcraft" "$stage/usr/bin/axiomorph"
 install -Dm644 "$HERE/$id.desktop" "$stage/$id.desktop"
-install -Dm644 "$HERE/$id.svg" "$stage/$id.svg"
-ln -s "$id.svg" "$stage/.DirIcon"
+install -Dm644 "$ROOT/assets/app-icon/axiomorph.png" "$stage/$id.png"
+install -Dm644 "$HERE/$id.svg" "$stage/usr/share/icons/hicolor/scalable/apps/$id.svg"
+install -Dm644 "$ROOT/assets/app-icon/axiomorph.png" "$stage/usr/share/icons/hicolor/128x128/apps/$id.png"
+install -Dm644 "$HERE/$id.desktop" "$stage/usr/share/applications/$id.desktop"
+ln -s "$id.png" "$stage/.DirIcon"
 mkdir -p "$stage/usr/share/doc/axiomorph"
 copy_docs "$stage/usr/share/doc/axiomorph"
 cat >"$stage/AppRun" <<'LAUNCHER'
@@ -33,11 +38,11 @@ LAUNCHER
 chmod 755 "$stage/AppRun"
 if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$stage/$id.desktop"; fi
 [[ "$("$stage/usr/bin/axiomorph" --version)" == "Axiomorph $VERSION" ]] || { echo "Incorrect runtime identity" >&2; exit 1; }
-ARCH=x86_64 "$APPIMAGETOOL" --no-appstream "$stage" "$tmp/Axiomorph.AppImage"
+ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGETOOL" --no-appstream --runtime-file "$APPIMAGE_RUNTIME" "$stage" "$tmp/Axiomorph.AppImage"
 [[ -s "$tmp/Axiomorph.AppImage" ]] || { echo "Missing AppImage" >&2; exit 1; }
 chmod 755 "$tmp/Axiomorph.AppImage"
 # Extract without FUSE, then verify the actual packaged launcher and identity.
 (cd "$tmp" && ./Axiomorph.AppImage --appimage-extract >/dev/null)
 [[ "$("$tmp/squashfs-root/AppRun" --version)" == "Axiomorph $VERSION" ]] || { echo "Packaged launcher smoke test failed" >&2; exit 1; }
-ln -- "$tmp/Axiomorph.AppImage" "$out"
+ln -T -- "$tmp/Axiomorph.AppImage" "$out"
 printf '%s  %s\n' "$(sha256 "$out")" "$(basename "$out")"

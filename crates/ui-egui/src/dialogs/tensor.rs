@@ -334,61 +334,7 @@ pub(super) fn explorer(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &m
         }
     }
     #[cfg(not(target_arch = "wasm32"))]
-    {
-        ui.separator();
-        ui.label("NumPy interchange: .npy or .npz (finite Float64, C order)");
-        let mut path_text = text(d, "numpyPath");
-        ui.horizontal(|ui| {
-            ui.label("File path");
-            ui.add(egui::TextEdit::singleline(&mut path_text).desired_width(280.).char_limit(4096));
-        });
-        ui.horizontal_wrapped(|ui| {
-            if let Some(pick) = &app.services.pick_tensor
-                && ui.button("Browse input").clicked()
-                && let Some(path) = pick()
-            {
-                path_text = path;
-            }
-            if let Some(pick) = &app.services.pick_tensor_save {
-                for (label, suggested) in [("Save NPY…", "Tensor.npy"), ("Save NPZ…", "Tensors.npz"), ("Save XLSX…", "Tensor.xlsx")] {
-                    if ui.button(label).clicked() && let Some(path) = pick(suggested) {
-                        path_text = path;
-                    }
-                }
-            }
-        });
-        set(d, "numpyPath", json!(path_text));
-        let path = text(d, "numpyPath");
-        let active = app.session.active().is_some_and(|doc| Some(doc.uid) == doc_uid(d));
-        let ready = active && !path.trim().is_empty() && !app.background_calc.is_running();
-        let ext = std::path::Path::new(path.trim()).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
-        let numpy = matches!(ext.as_deref(), Some("npy" | "npz"));
-        let snapshot = matches!(ext.as_deref(), Some("xlsx" | "csv" | "tsv" | "html"));
-        let has_tensor = selected_tensor(app, d).is_some();
-        let mut count = number(d, "numpyCount").clamp(1, 32);
-        ui.horizontal(|ui| {
-            ui.label("NPZ export rows");
-            ui.add(egui::DragValue::new(&mut count).range(1..=32));
-        });
-        set(d, "numpyCount", json!(count));
-        let params = json!({"path":path.trim(),"sheet":text(d,"sheet"),"cell":text(d,"cell"),"doc":doc_uid(d)});
-        let mut export_params = params.clone();
-        export_params["count"] = json!(count);
-        ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(ready && numpy, egui::Button::new("Import into empty cells")).clicked() {
-                app.run_or_alert("file.tensorImport", params.clone());
-            }
-            if ui.add_enabled(ready && numpy && has_tensor && (count == 1 || ext.as_deref() == Some("npz")), egui::Button::new("Export tensor(s) to new file")).clicked() {
-                app.run_or_alert("file.tensorExport", export_params);
-            }
-            if ui.add_enabled(ready && snapshot && has_tensor, egui::Button::new("Export numeric snapshot")).clicked() {
-                app.run_or_alert("file.tensorExportValues", params);
-            }
-        });
-        ui.label("NPZ import and multi-row export use entry names in the next column. Export never overwrites a file.");
-        ui.label("Numeric snapshot: .xlsx/.csv/.tsv/.html, rank 0–2, up to 100,000 cells; values only. Use NPY for exact Float64 bits.");
-        ui.separator();
-    }
+    numpy_interchange(app, ui, d);
     let Some((key, t)) = selected_tensor(app, d) else {
         ui.label("Select a cell containing a native AXT2 tensor. Convert an old AXT1 tensor with =TENSOR(cell).");
         close(ui, open);
@@ -548,6 +494,63 @@ pub(super) fn explorer(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &m
     }
     ui.label("Read-only preview · only the visible page is rendered.");
     close(ui, open);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn numpy_interchange(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog) {
+    ui.separator();
+    ui.label("NumPy interchange: .npy or .npz (finite Float64, C order)");
+    let mut path_text = text(d, "numpyPath");
+    ui.horizontal(|ui| {
+        ui.label("File path");
+        ui.add(egui::TextEdit::singleline(&mut path_text).desired_width(280.).char_limit(4096));
+    });
+    ui.horizontal_wrapped(|ui| {
+        if let Some(pick) = &app.services.pick_tensor
+            && ui.button("Browse input").clicked()
+            && let Some(path) = pick()
+        {
+            path_text = path;
+        }
+        if let Some(pick) = &app.services.pick_tensor_save {
+            for (label, suggested) in [("Save NPY…", "Tensor.npy"), ("Save NPZ…", "Tensors.npz"), ("Save XLSX…", "Tensor.xlsx")] {
+                if ui.button(label).clicked() && let Some(path) = pick(suggested) {
+                    path_text = path;
+                }
+            }
+        }
+    });
+    set(d, "numpyPath", json!(path_text));
+    let path = text(d, "numpyPath");
+    let active = app.session.active().is_some_and(|doc| Some(doc.uid) == doc_uid(d));
+    let ready = active && !path.trim().is_empty() && !app.background_calc.is_running();
+    let ext = std::path::Path::new(path.trim()).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
+    let numpy = matches!(ext.as_deref(), Some("npy" | "npz"));
+    let snapshot = matches!(ext.as_deref(), Some("xlsx" | "csv" | "tsv" | "html"));
+    let has_tensor = selected_tensor(app, d).is_some();
+    let mut count = number(d, "numpyCount").clamp(1, 32);
+    ui.horizontal(|ui| {
+        ui.label("NPZ export rows");
+        ui.add(egui::DragValue::new(&mut count).range(1..=32));
+    });
+    set(d, "numpyCount", json!(count));
+    let params = json!({"path":path.trim(),"sheet":text(d,"sheet"),"cell":text(d,"cell"),"doc":doc_uid(d)});
+    let mut export_params = params.clone();
+    export_params["count"] = json!(count);
+    ui.horizontal_wrapped(|ui| {
+        if ui.add_enabled(ready && numpy, egui::Button::new("Import into empty cells")).clicked() {
+            app.run_or_alert("file.tensorImport", params.clone());
+        }
+        if ui.add_enabled(ready && numpy && has_tensor && (count == 1 || ext.as_deref() == Some("npz")), egui::Button::new("Export tensor(s) to new file")).clicked() {
+            app.run_or_alert("file.tensorExport", export_params);
+        }
+        if ui.add_enabled(ready && snapshot && has_tensor, egui::Button::new("Export numeric snapshot")).clicked() {
+            app.run_or_alert("file.tensorExportValues", params);
+        }
+    });
+    ui.label("NPZ import and multi-row export use entry names in the next column. Export never overwrites a file.");
+    ui.label("Numeric snapshot: .xlsx/.csv/.tsv/.html, rank 0–2, up to 100,000 cells; values only. Use NPY for exact Float64 bits.");
+    ui.separator();
 }
 
 type WorkspaceSource = (u64, String, Vec<String>);

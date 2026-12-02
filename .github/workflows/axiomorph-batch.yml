@@ -17,7 +17,7 @@ on:
         type: string
         default: '["native-build","tensor-tests","regression","rustfmt","clippy","benchmark"]'
       release_build:
-        description: "Also compile optimized Linux binaries"
+        description: "Also compile optimized CLI; desktop shard always builds a local preview AppImage"
         type: boolean
         default: false
 
@@ -223,15 +223,27 @@ jobs:
           fi
           case "$KIND" in
             build)
-              cargo build --locked "${package_args[@]}"
               if [[ "$CHECK" == build-desktop ]]; then
+                # Build the optimized desktop once; the other test/lint shards cover dev builds.
+                # Reuse the reviewed upstream tool/runtime pins, not the upstream release pipeline.
                 bash -n packaging/linux/axiomorph-appimage.sh
-                test "$(target/debug/gridcraft --version)" = "Axiomorph $(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
-              fi
-              if [[ "$RELEASE_BUILD" == true ]]; then
-                if [[ "$CHECK" == build-desktop ]]; then
-                  cargo build --locked --release -p gridcraft
-                else
+                tools_dir="$(mktemp -d "$RUNNER_TEMP/axiomorph-tools.XXXXXX")"
+                trap 'rm -rf -- "$tools_dir"' EXIT
+                export APPIMAGETOOL="$tools_dir/appimagetool"
+                export APPIMAGE_RUNTIME="$tools_dir/runtime"
+                curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 -o "$APPIMAGETOOL" \
+                  https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+                printf '%s  %s\n' ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0 "$APPIMAGETOOL" | sha256sum -c -
+                curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 -o "$APPIMAGE_RUNTIME" \
+                  https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+                printf '%s  %s\n' 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d "$APPIMAGE_RUNTIME" | sha256sum -c -
+                chmod 755 "$APPIMAGETOOL"
+                export DIST="$GITHUB_WORKSPACE/dist/axiomorph-preview"
+                bash packaging/linux/axiomorph-appimage.sh
+                (cd "$DIST" && sha256sum -- *.AppImage > SHA256SUMS)
+              else
+                cargo build --locked "${package_args[@]}"
+                if [[ "$RELEASE_BUILD" == true ]]; then
                   cargo build --locked --release -p gridcraft-cli
                 fi
               fi
@@ -245,11 +257,28 @@ jobs:
               ;;
             fmt) cargo fmt --all -- --check ;;
             clippy) cargo clippy --locked "${package_args[@]}" --all-targets "${feature_args[@]}" -- -D warnings ;;
-            bench-single) RAYON_NUM_THREADS=1 /usr/bin/time -v cargo bench --locked -p axiomorph-tensor --bench cpu ;;
-            bench-parallel) /usr/bin/time -v cargo bench --locked -p axiomorph-tensor --bench cpu ;;
-            bench-gc) /usr/bin/time -v cargo test --locked --release -p gridcraft-model tensor_gc_benchmark -- --ignored --nocapture ;;
+            bench-single|bench-parallel)
+              cargo bench --locked -p axiomorph-tensor --bench cpu --no-run --message-format=json > "$RUNNER_TEMP/bench.jsonl"
+              bench="$(python3 -c 'import json,sys; a=[x["executable"] for x in map(json.loads,sys.stdin) if x.get("reason")=="compiler-artifact" and x.get("target",{}).get("name")=="cpu" and x.get("executable")]; assert len(a)==1,a; print(a[0])' < "$RUNNER_TEMP/bench.jsonl")"
+              if [[ "$KIND" == bench-single ]]; then export RAYON_NUM_THREADS=1; fi
+              /usr/bin/time -v "$bench"
+              ;;
+            bench-gc)
+              cargo test --locked --release -p gridcraft-model --lib --no-run --message-format=json > "$RUNNER_TEMP/gc.jsonl"
+              bench="$(python3 -c 'import json,sys; a=[x["executable"] for x in map(json.loads,sys.stdin) if x.get("reason")=="compiler-artifact" and x.get("profile",{}).get("test") and x.get("executable")]; assert len(a)==1,a; print(a[0])' < "$RUNNER_TEMP/gc.jsonl")"
+              /usr/bin/time -v "$bench" tensor_gc_benchmark --ignored --nocapture
+              ;;
             *) echo "Unknown shard kind: $KIND" >&2; exit 1 ;;
           esac
       - name: Verify the committed lockfile was not changed
         if: ${{ !cancelled() }}
         run: git diff --exit-code -- Cargo.lock
+      - name: Retain preview artifact (no release publication)
+        if: success() && matrix.check == 'build-desktop'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: axiomorph-linux-x86_64-preview
+          path: dist/axiomorph-preview/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

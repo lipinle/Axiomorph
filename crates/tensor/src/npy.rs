@@ -203,8 +203,10 @@ pub fn decode_npz(bytes: &[u8]) -> Result<Vec<(String, Tensor)>> {
         }
         let mut data = Vec::new();
         data.try_reserve_exact(declared).map_err(|_| TensorError::Budget)?;
-        (&mut entry).take(declared as u64 + 1).read_to_end(&mut data).map_err(|_| invalid())?;
-        if data.len() != declared {
+        data.resize(declared, 0);
+        entry.read_exact(&mut data).map_err(|_| invalid())?;
+        // Force the EOF/CRC check and refuse excess decoded bytes without growing the buffer.
+        if entry.read(&mut [0_u8; 1]).map_err(|_| invalid())? != 0 {
             return Err(invalid());
         }
         let tensor = decode_npy_limited(&data, remaining)?;
