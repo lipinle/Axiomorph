@@ -66,7 +66,8 @@ pub(crate) fn validate_headers(bytes: &[u8]) -> Result<(), IoError> {
     if archive.len() > MAX_ENTRIES {
         return Err(IoError::TooLarge(format!("{} zip entries", archive.len())));
     }
-    archive.validate_header_consistency().map_err(|e| IoError::Zip(e.to_string()))
+    archive.validate_header_consistency().map_err(|e| IoError::Zip(e.to_string()))?;
+    Ok(())
 }
 
 impl<'a> Package<'a> {

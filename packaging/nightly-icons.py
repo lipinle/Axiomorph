@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
-"""Render the GridCraft Nightly icon set from assets/app-icon/gridcraft-nightly.svg.
+"""Render Axiomorph stable and nightly compatibility icons from the canonical SVG.
 
-The stable set is made by packaging/icons.sh (resvg + `cargo xtask ico` + iconutil). This does the
-same for the Nightly channel, with the same geometry: Windows and Linux use the full-bleed tile,
-macOS uses the 824/1024 padded tile. Every frame is rendered at its own size; nothing is upscaled.
+Stable and Nightly are rendered by this same generator. Every frame is rendered at its own size; nothing is upscaled.
 
 Needs one vector renderer: `resvg` (what icons.sh uses), else a headless Chrome
 (`chrome-headless-shell` or `chromium`/`google-chrome`) drawing the SVG on a transparent page at
@@ -30,8 +28,11 @@ import zlib
 ROOT = Path(__file__).resolve().parents[1]
 ICONS = ROOT / "assets" / "app-icon"
 SVG = ICONS / "gridcraft-nightly.svg"
-# The macOS tile is the full-bleed 512-square viewBox widened so the body fills 824 of 1024 px.
-MAC_VIEWBOX = 'viewBox="-62.136 -62.136 636.272 636.272"'
+CANONICAL = ROOT / "packaging/linux/io.github.lipinle.axiomorph.svg"
+HICOLOR = (16, 24, 32, 48, 64, 128, 256, 512)
+SCALABLE = ICONS / "hicolor/scalable/apps/ai.storyteller.gridcraft.svg"
+# The macOS tile is the canonical 128-square viewBox widened so the body fills 824 of 1024 px.
+MAC_VIEWBOX = 'viewBox="-15.534 -15.534 159.068 159.068"'
 ICO_SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
 # The ICNS slots iconutil writes, and macOS still reads.
 ICNS_SLOTS = (
@@ -126,90 +127,141 @@ def pack_icns(members):
 
 
 def mac_svg(svg_text):
-    if 'viewBox="0 0 512 512"' not in svg_text:
-        die("gridcraft-nightly.svg must keep the full-bleed 0 0 512 512 viewBox")
-    return svg_text.replace('viewBox="0 0 512 512"', MAC_VIEWBOX)
+    if 'viewBox="0 0 128 128"' not in svg_text:
+        die("gridcraft-nightly.svg must keep the canonical 0 0 128 128 viewBox")
+    return svg_text.replace('viewBox="0 0 128 128"', MAC_VIEWBOX)
 
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+STABLE_PNGS = {"gridcraft-1024.png": 1024, "gridcraft-macos-512.png": 512,
+               **{f"hicolor/{n}x{n}/apps/ai.storyteller.gridcraft.png": n for n in HICOLOR}}
+STABLE_FILES = (*STABLE_PNGS, "gridcraft.ico", "gridcraft.icns")
+NIGHT_FILES = ("gridcraft-nightly.png", "gridcraft-nightly-1024.png", "gridcraft-nightly.ico", "gridcraft-nightly.icns")
+
+
 def render_all(kind):
     renderer, program = renderer_argv(kind)
-    svg_text = SVG.read_text()
-    padded = mac_svg(svg_text)
-    with tempfile.TemporaryDirectory() as work:
-        work = Path(work)
-
+    canonical = CANONICAL.read_text()
+    nightly = canonical.replace('fill="#111b30" stroke="#3b4c70"', 'fill="#0b1324" stroke="#3b4c70"')
+    if nightly == canonical:
+        die("canonical tile colour not found")
+    (ICONS / "gridcraft.svg").write_text(canonical)
+    SCALABLE.write_text(canonical)
+    SVG.write_text(nightly)
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
         def draw(source, size, name):
-            if not source.strip():
-                die(f"empty SVG for {name}")
-            out = work / "tile.svg"
-            out.write_text(source)
-            (render_resvg if renderer == "resvg" else render_chrome)(program, source, size, work / name)
-            data = (work / name).read_bytes()
-            if png_size(data) != (size, size):
-                die(f"{name}: expected {size}x{size}, got {png_size(data)}")
-            if not has_alpha(data):
-                die(f"{name}: the render has no alpha channel")
+            path = work / name
+            (render_resvg if renderer == "resvg" else render_chrome)(program, source, size, path)
+            data = path.read_bytes()
+            if png_size(data) != (size, size) or not has_alpha(data):
+                die(f"wrong dimensions or alpha: {name}")
             return data
-
-        # Full-bleed tile: the Linux tar icon (256) and the Windows ICO frames.
-        tile = {size: draw(svg_text, size, f"tile-{size}.png") for size in sorted({256} | set(ICO_SIZES))}
-        (ICONS / "gridcraft-nightly.png").write_bytes(tile[256])
-        (ICONS / "gridcraft-nightly.ico").write_bytes(pack_ico([tile[size] for size in ICO_SIZES]))
-        # Padded macOS tile: the 1024 master, the ICNS slots and the runtime Dock render.
-        mac = {size: draw(padded, size, f"mac-{size}.png") for size in MAC_PNG_SIZES}
-        (ICONS / "gridcraft-nightly-1024.png").write_bytes(mac[1024])
-        (ICONS / "gridcraft-nightly.icns").write_bytes(pack_icns([(kind, mac[size]) for kind, size in ICNS_SLOTS]))
+        for prefix, source, extra in (("gridcraft", canonical, {*HICOLOR, 1024}),
+                                      ("gridcraft-nightly", nightly, {256})):
+            tile = {n: draw(source, n, f"{prefix}-{n}.png") for n in sorted(set(ICO_SIZES) | extra)}
+            mac = {n: draw(mac_svg(source), n, f"{prefix}-mac-{n}.png") for n in MAC_PNG_SIZES}
+            (ICONS / f"{prefix}.ico").write_bytes(pack_ico([tile[n] for n in ICO_SIZES]))
+            (ICONS / f"{prefix}.icns").write_bytes(pack_icns([(slot, mac[n]) for slot, n in ICNS_SLOTS]))
+            if prefix == "gridcraft":
+                (ICONS / "gridcraft-1024.png").write_bytes(tile[1024])
+                (ICONS / "gridcraft-macos-512.png").write_bytes(mac[512])
+                for n in HICOLOR:
+                    (ICONS / f"hicolor/{n}x{n}/apps/ai.storyteller.gridcraft.png").write_bytes(tile[n])
+            else:
+                (ICONS / "gridcraft-nightly.png").write_bytes(tile[256])
+                (ICONS / "gridcraft-nightly-1024.png").write_bytes(mac[1024])
     write_provenance(renderer)
 
 
 def write_provenance(renderer):
-    outputs = ("gridcraft-nightly.png", "gridcraft-nightly-1024.png", "gridcraft-nightly.ico", "gridcraft-nightly.icns")
+    inputs = (CANONICAL, ICONS / "gridcraft.svg", SVG, SCALABLE)
     provenance = {
-        "title": "GridCraft nightly deep-background icons",
-        "author": "@skylartaylor",
-        "license": "MIT OR Apache-2.0",
-        "inputs": [
-            {"path": "assets/app-icon/gridcraft-nightly.svg", "sha256": digest(SVG), "purpose": "vector master for every frame"},
-            {"path": "assets/app-icon/gridcraft.svg", "sha256": digest(ICONS / "gridcraft.svg"), "purpose": "stable artwork this is derived from"},
-        ],
-        "method": {
-            "kind": "vector render of the project-owned artwork with only its field colour deepened",
-            "stable_field": "#1f9d55",
-            "nightly_field": "#14532d",
-            "unchanged": "ink #0b0b0c, paper #efe9dc, every path, stroke width and the 824/1024 Mac padding",
-            "sizes": "each frame rendered at its own size, never upscaled",
-            "renderer": renderer,
-            "generator": "packaging/nightly-icons.py",
-        },
-        "outputs": {name: digest(ICONS / name) for name in outputs},
-        "ico_frame_sizes": list(ICO_SIZES),
-        "icns_png_slots": {kind: size for kind, size in ICNS_SLOTS},
+        "title": "Axiomorph stable and nightly compatibility icons",
+        "author": "Axiomorph contributors", "license": "MIT OR Apache-2.0",
+        "inputs": [{"path": str(p.relative_to(ROOT)), "sha256": digest(p)} for p in inputs],
+        "method": {"kind": "vector render", "renderer": renderer, "generator": "packaging/nightly-icons.py"},
+        "outputs": {name: digest(ICONS / name) for name in NIGHT_FILES},
+        "stable_outputs": {name: digest(ICONS / name) for name in STABLE_FILES},
+        "ico_frame_sizes": list(ICO_SIZES), "icns_png_slots": dict(ICNS_SLOTS),
     }
     (ICONS / "nightly-provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")
 
 
+def verify_png(data, size):
+    if png_size(data) != (size, size):
+        die(f"wrong PNG dimensions: {size}")
+    pos, stream = 8, bytearray()
+    while pos + 12 <= len(data):
+        length = struct.unpack(">I", data[pos:pos+4])[0]
+        end = pos + length + 12
+        if end > len(data):
+            die("truncated PNG")
+        part = data[pos+4:end-4]
+        if zlib.crc32(part) != struct.unpack(">I", data[end-4:end])[0]:
+            die("PNG CRC mismatch")
+        if part[:4] == b"IDAT":
+            stream.extend(part[4:])
+        if part[:4] == b"IEND":
+            if end != len(data) or not stream:
+                die("incomplete PNG")
+            decoder = zlib.decompressobj()
+            limit = (size * 8 + 1) * size
+            raw = decoder.decompress(stream, limit + 1)
+            if len(raw) > limit or not decoder.eof or decoder.unused_data:
+                die("invalid PNG stream")
+            return
+        pos = end
+    die("missing PNG end")
+
+
+def verify_ico(data):
+    if struct.unpack("<HHH", data[:6]) != (0, 1, len(ICO_SIZES)):
+        die("ICO header mismatch")
+    for i, n in enumerate(ICO_SIZES):
+        w, h, _, _, _, _, length, off = struct.unpack("<BBBBHHII", data[6+i*16:22+i*16])
+        if (w or 256, h or 256) != (n, n) or off < 6+16*len(ICO_SIZES) or off+length > len(data):
+            die("ICO frame mismatch")
+        verify_png(data[off:off+length], n)
+
+
+def verify_icns(data):
+    if data[:4] != b"icns" or struct.unpack(">I", data[4:8])[0] != len(data):
+        die("ICNS header mismatch")
+    pos, found, slots = 8, set(), dict(ICNS_SLOTS)
+    while pos < len(data):
+        kind = data[pos:pos+4].decode("ascii")
+        length = struct.unpack(">I", data[pos+4:pos+8])[0]
+        if kind in found or kind not in slots or length < 8 or pos+length > len(data):
+            die("ICNS slot mismatch")
+        verify_png(data[pos+8:pos+length], slots[kind])
+        found.add(kind)
+        pos += length
+    if found != set(slots):
+        die("ICNS slots missing")
+
+
 def check():
-    provenance = json.loads((ICONS / "nightly-provenance.json").read_text())
-    ok = True
-    for name, expected in provenance["outputs"].items():
-        actual = digest(ICONS / name)
-        if actual != expected:
-            print(f"mismatch: assets/app-icon/{name} is {actual}, provenance says {expected}", file=sys.stderr)
-            ok = False
-    ico = (ICONS / "gridcraft-nightly.ico").read_bytes()
-    count = struct.unpack("<H", ico[4:6])[0]
-    if count != len(ICO_SIZES):
-        print(f"mismatch: the ICO holds {count} frames, expected {len(ICO_SIZES)}", file=sys.stderr)
-        ok = False
-    icns = (ICONS / "gridcraft-nightly.icns").read_bytes()
-    if icns[:4] != b"icns" or struct.unpack(">I", icns[4:8])[0] != len(icns):
-        print("mismatch: the ICNS header does not cover the file", file=sys.stderr)
-        ok = False
-    return 0 if ok else 1
+    p = json.loads((ICONS / "nightly-provenance.json").read_text())
+    outputs = p["outputs"] | p["stable_outputs"]
+    if set(outputs) != set(STABLE_FILES) | set(NIGHT_FILES):
+        die("provenance file set mismatch")
+    for item in p["inputs"]:
+        if digest(ROOT / item["path"]) != item["sha256"]:
+            die(f"input hash mismatch: {item['path']}")
+    for name, expected in outputs.items():
+        if digest(ICONS / name) != expected:
+            die(f"output hash mismatch: {name}")
+    for name, n in (STABLE_PNGS | {"gridcraft-nightly.png": 256, "gridcraft-nightly-1024.png": 1024}).items():
+        verify_png((ICONS / name).read_bytes(), n)
+    for prefix in ("gridcraft", "gridcraft-nightly"):
+        verify_ico((ICONS / f"{prefix}.ico").read_bytes())
+        verify_icns((ICONS / f"{prefix}.icns").read_bytes())
+    print("Axiomorph compatibility icon hashes and frames verified")
+    return 0
 
 
 def main():

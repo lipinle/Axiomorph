@@ -1,3 +1,7 @@
+Axiomorph artwork: MIT OR Apache-2.0 (see ATTRIBUTION.md).
+
+Historical upstream notice, retained verbatim:
+
 GridCraft app icon (gridcraft.svg and every file derived from it in this directory:
 gridcraft-1024.png, gridcraft-macos-512.png, gridcraft.icns, gridcraft.ico, hicolor/).
 

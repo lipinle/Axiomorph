@@ -203,6 +203,9 @@ jobs:
         with:
           key: batch-v2-${{ matrix.check }}
           cache-on-failure: true
+      - name: Verify committed Axiomorph icon assets
+        if: matrix.check == 'build-desktop'
+        run: python3 packaging/nightly-icons.py --check
       - name: Run validation shard
         env:
           CHECK: ${{ matrix.check }}

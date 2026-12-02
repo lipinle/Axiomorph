@@ -1,30 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- GridCraft Nightly (nightly-v1) icon: the stable artwork with only its background contribution
-       deepened. Foreground, geometry and alpha are unchanged; no badge, letter or crescent, so the
-       channel reads from the app and the Launcher in text.
-       Palette: ink #0b0b0c, paper #efe9dc, stable field #1f9d55
-       (proposed), nightly field #14532d. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Axiomorph">
   <defs>
-    <clipPath id="tile"><rect width="512" height="512" rx="112"/></clipPath>
+    <linearGradient id="left" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f5f8ff"/><stop offset="1" stop-color="#9da9ed"/></linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#c9d6ff"/><stop offset="1" stop-color="#7955de"/></linearGradient>
   </defs>
-  <g clip-path="url(#tile)">
-    <rect width="512" height="512" fill="#14532d"/>
-    <g transform="rotate(-6 256 268)" stroke="#0b0b0c" stroke-linejoin="round" stroke-linecap="round">
-      <!-- page with a folded top-right corner -->
-      <path d="M112 76 H336 L404 144 V440 H112 Z" fill="#efe9dc" stroke-width="14"/>
-      <path d="M336 76 V144 H404" fill="none" stroke-width="12"/>
-      <!-- title lines -->
-      <path d="M146 106 H272 M146 130 H232" stroke-width="12"/>
-      <!-- header row and row-number column, in the app colour -->
-      <path d="M112 164 H404 V204 H164 V440 H112 Z" fill="#14532d" stroke="none"/>
-      <!-- grid -->
-      <path d="M112 164 H404 M112 204 H404 M112 250 H404 M112 296 H404 M112 342 H404 M112 388 H404
-               M164 164 V440 M244 164 V440 M324 164 V440" fill="none" stroke-width="8"/>
-      <!-- the selected cell and its fill handle -->
-      <rect x="244" y="250" width="80" height="46" fill="none" stroke-width="16"/>
-      <rect x="312" y="284" width="24" height="24" fill="#0b0b0c" stroke="#efe9dc" stroke-width="5"/>
-      <!-- double rule under the total -->
-      <path d="M252 410 H316 M252 424 H316" stroke-width="7"/>
-    </g>
-  </g>
+  <rect x="4" y="4" width="120" height="120" rx="25" fill="#0b1324" stroke="#3b4c70" stroke-width="1.5"/>
+  <path d="M64 17 17 101H34L64 46Z" fill="url(#left)"/>
+  <path d="M64 17 111 101H94L64 46Z" fill="url(#right)"/>
+  <path d="M64 65 84 76 64 87 44 76Z" fill="#96edf7"/>
+  <path d="M44 76 64 87V110L44 99Z" fill="#28bbcf"/>
+  <path d="M64 87 84 76V99L64 110Z" fill="#8d72e9"/>
+  <path d="M54 70.5 74 81.5 74 104.5M74 70.5 54 81.5 54 104.5M44 87.5 64 98.5 84 87.5" fill="none" stroke="#111b30" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M64 65 84 76V99L64 110 44 99V76Z M44 76 64 87 84 76 M64 87V110" fill="none" stroke="#111b30" stroke-width="2" stroke-linejoin="round"/>
 </svg>
