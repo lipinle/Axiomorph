@@ -341,22 +341,43 @@ fn einsum(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     let refs: Vec<_> = operands.iter().collect();
     encode(&einsum_many(expr, &refs).map_err(map_error)?, c)
 }
+// Charge estimated factorization work before starting the native backend.
+fn charge_factor(c: &mut dyn Ctx, t: &Tensor, rhs_cols: usize) -> R<()> {
+    let [m, n] = t.shape() else { return Err(CellError::Value) };
+    let m = *m as u64;
+    let n = *n as u64;
+    let factor = m.saturating_mul(n).saturating_mul(m.min(n));
+    let solve = n.saturating_mul(n).saturating_mul(rhs_cols as u64);
+    charge(c, HEAVY_WORK.max(factor.saturating_add(solve)))
+}
+
 fn rcond(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
-    charge(c, HEAVY_WORK)?;
-    Ok(Value::number(load(c, at(a, 0)?)?.reciprocal_condition_2().map_err(map_error)?))
+    let t = load(c, at(a, 0)?)?;
+    charge_factor(c, &t, 0)?;
+    Ok(Value::number(t.reciprocal_condition_2().map_err(map_error)?))
 }
 
 fn inv(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
-    charge(c, HEAVY_WORK)?;
-    encode(&load(c, at(a, 0)?)?.inverse().map_err(map_error)?, c)
+    let t = load(c, at(a, 0)?)?;
+    let cols = t.shape().first().copied().ok_or(CellError::Value)?;
+    charge_factor(c, &t, cols)?;
+    encode(&t.inverse().map_err(map_error)?, c)
 }
 fn det(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
-    charge(c, HEAVY_WORK)?;
-    Ok(Value::number(load(c, at(a, 0)?)?.determinant().map_err(map_error)?))
+    let t = load(c, at(a, 0)?)?;
+    charge_factor(c, &t, 0)?;
+    Ok(Value::number(t.determinant().map_err(map_error)?))
 }
 fn solve(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
-    charge(c, HEAVY_WORK)?;
-    encode(&load(c, at(a, 0)?)?.solve(&load(c, at(a, 1)?)?).map_err(map_error)?, c)
+    let t = load(c, at(a, 0)?)?;
+    let rhs = load(c, at(a, 1)?)?;
+    let cols = match rhs.shape() {
+        [_] => 1,
+        [_, n] => *n,
+        _ => return Err(CellError::Value),
+    };
+    charge_factor(c, &t, cols)?;
+    encode(&t.solve(&rhs).map_err(map_error)?, c)
 }
 
 pub(crate) fn specs() -> Vec<FnSpec> {

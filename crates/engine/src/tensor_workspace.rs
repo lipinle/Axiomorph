@@ -358,6 +358,9 @@ fn export_values(s: &mut Session, p: &Json) -> Result<Json> {
         return Err(error("Numeric snapshot exceeds worksheet bounds or 100,000 cells; use NPY/NPZ or export a smaller slice"));
     }
     let mut wb = Workbook::new();
+    if ext.as_deref() == Some("tsv") {
+        wb.csv_delimiter = Some(b'\t');
+    }
     let sheet = wb.sheet_mut(0).ok_or_else(|| error("Cannot create snapshot worksheet"))?;
     for (i, &v) in tensor.values().iter().enumerate() {
         sheet.set_cell(CellRef::new((i / cols) as u32, (i % cols) as u32), Cell::value(Value::number(v)));
@@ -724,6 +727,10 @@ mod tests {
         let (wb, _) = crate::io::open_bytes("snapshot.xlsx", &std::fs::read(&out).unwrap()).unwrap();
         assert!(wb.tensors.is_empty());
         assert_eq!(wb.sheet(0).unwrap().value(CellRef::new(1, 2)), Value::number(7.));
+        let tsv = dir.path().join("snapshot.tsv");
+        s.execute("file.tensorExportValues", json!({"path":tsv,"sheet":"Sheet1","cell":"A1"})).unwrap();
+        let text = std::fs::read_to_string(tsv).unwrap();
+        assert!(text.lines().any(|line| line == "7\t7\t7"));
         assert!(Arc::ptr_eq(&before, &s.doc().unwrap().wb));
     }
 
