@@ -3245,6 +3245,7 @@ dependencies = [
 name = "gridcraft-engine"
 version = "0.20.0"
 dependencies = [
+ "axiomorph-tensor",
  "craft-csv",
  "craft-gridcraft-format",
  "gridcraft-calc",
@@ -3262,6 +3263,7 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
  "unicode-segmentation",
  "web-time",

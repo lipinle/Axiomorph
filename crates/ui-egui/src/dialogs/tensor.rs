@@ -237,6 +237,27 @@ pub(super) fn explorer(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &m
             set(d, "sheet", json!(sh.name));
         }
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        ui.separator();
+        ui.label("NumPy interchange: .npy or .npz (finite Float64, C order)");
+        edit_field(ui, d, "numpyPath", "File path");
+        let path = text(d, "numpyPath");
+        let active = app.session.active().is_some_and(|doc| Some(doc.uid) == doc_uid(d));
+        let ready = active && !path.trim().is_empty() && !app.background_calc.is_running();
+        let has_tensor = selected_tensor(app, d).is_some();
+        let params = json!({"path":path.trim(),"sheet":text(d,"sheet"),"cell":text(d,"cell"),"doc":doc_uid(d)});
+        ui.horizontal_wrapped(|ui| {
+            if ui.add_enabled(ready, egui::Button::new("Import into empty cells")).clicked() {
+                app.run_or_alert("file.tensorImport", params.clone());
+            }
+            if ui.add_enabled(ready && has_tensor, egui::Button::new("Export selected tensor to new file")).clicked() {
+                app.run_or_alert("file.tensorExport", params);
+            }
+        });
+        ui.label("NPZ import writes entry names in the next column. Export never overwrites a file.");
+        ui.separator();
+    }
     let Some((key, t)) = selected_tensor(app, d) else {
         ui.label("Select a cell containing a native AXT2 tensor. Convert an old AXT1 tensor with =TENSOR(cell).");
         close(ui, open);

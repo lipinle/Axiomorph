@@ -1046,6 +1046,11 @@ const MAX_READ_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn read_file(path: &str) -> Result<Vec<u8>> {
+    read_file_limited(path, MAX_READ_BYTES)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn read_file_limited(path: &str, maximum: u64) -> Result<Vec<u8>> {
     use std::io::Read;
     script_sandbox_check(path)?;
     // Checked before opening: opening a FIFO nobody writes to blocks the calling (GUI) thread.
@@ -1061,10 +1066,11 @@ pub fn read_file(path: &str) -> Result<Vec<u8>> {
         return Err(EngineError::Other(format!("{path}: only regular files can be opened")));
     }
     let mut buf = Vec::new();
-    let mut limited = (&f).take(MAX_READ_BYTES + 1);
+    let mut limited = (&f).take(maximum.saturating_add(1));
     limited.read_to_end(&mut buf).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
-    if buf.len() as u64 > MAX_READ_BYTES {
-        return Err(EngineError::Other("files larger than 2 GB aren't supported".into()));
+    if buf.len() as u64 > maximum {
+        let message = if maximum == MAX_READ_BYTES { "files larger than 2 GB aren't supported".into() } else { format!("File exceeds the {maximum}-byte read limit") };
+        return Err(EngineError::Other(message));
     }
     Ok(buf)
 }
@@ -1073,6 +1079,24 @@ pub fn read_file(path: &str) -> Result<Vec<u8>> {
 pub fn read_file(path: &str) -> Result<Vec<u8>> {
     script_sandbox_check(path)?;
     Err(EngineError::Other(format!("{path}: no file system in the browser")))
+}
+
+/// Publish a new file only; never replace an existing destination.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn write_new_file(path: &str, bytes: &[u8]) -> Result<()> {
+    use std::io::Write;
+    script_sandbox_check(path)?;
+    let parent = std::path::Path::new(path).parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| std::path::Path::new("."));
+    let fail = |e: std::io::Error| EngineError::Other(format!("{path}: {e}"));
+    let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(fail)?;
+    tmp.write_all(bytes).map_err(fail)?;
+    tmp.as_file().sync_all().map_err(fail)?;
+    tmp.persist_noclobber(path).map_err(|e| fail(e.error))?;
+    #[cfg(unix)]
+    if let Ok(dir) = std::fs::File::open(parent) {
+        let _ = dir.sync_all();
+    }
+    Ok(())
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -1103,10 +1127,7 @@ pub fn write_file(path: &str, bytes: &[u8]) -> Result<()> {
         use std::os::unix::fs::OpenOptionsExt;
         opts.mode(0o644);
     }
-    let mut f = opts.open(&tmp).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        EngineError::Other(format!("{path}: {e}"))
-    })?;
+    let mut f = opts.open(&tmp).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
     // The replacement belongs to the saving user's primary group: restore the old file's group and
     // then its mode. When the group can't be restored its access is dropped rather than handed to a
     // different group; failing to read that back is a failed save.

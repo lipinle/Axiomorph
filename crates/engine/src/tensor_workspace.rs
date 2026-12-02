@@ -26,6 +26,8 @@ impl TensorLink {
 
 pub(crate) fn specs() -> Vec<CommandSpec> {
     vec![
+        cmd!("file.tensorImport", "Import NumPy Tensor", [], None, "{path, sheet, cell, doc?}", has_doc, import_tensor),
+        cmd!(noundo "file.tensorExport", "Export NumPy Tensor", [], None, "{path, sheet, cell, doc?, name?}", has_doc, export_tensor),
         cmd!(query "workspace.tensorDocuments", "Tensor Workspace Documents", [], None, "{} -> open workbook IDs and titles", has_doc, documents),
         cmd!(query "workspace.tensorLinks", "Tensor Workspace Links", [], None, "{} -> persistent destination links and status", has_doc, links),
         cmd!(
@@ -222,6 +224,95 @@ fn ensure_destination(d: &DocState, sheet: usize, at: CellRef, empty: bool) -> R
         return Err(error("Destination cell is occupied; no existing data was overwritten"));
     }
     Ok(())
+}
+
+// Explicit file interchange never participates in automatic link refresh.
+const MAX_NUMPY_FILE_BYTES: u64 = 66 * 1024 * 1024;
+
+fn tensor_file_kind(path: &str) -> Result<bool> {
+    match std::path::Path::new(path).extension().and_then(|ext| ext.to_str()).map(str::to_ascii_lowercase).as_deref() {
+        Some("npy") => Ok(false),
+        Some("npz") => Ok(true),
+        _ => Err(error("Use an explicit .npy or .npz filename")),
+    }
+}
+
+fn tensor_file_target(s: &Session, p: &Json) -> Result<(usize, CellRef)> {
+    top_level(s)?;
+    let d = s.doc()?;
+    if let Some(uid) = p.get("doc")
+        && uid.as_u64() != Some(d.uid)
+    {
+        return Err(error("The original workbook is no longer active"));
+    }
+    let si = d.wb.sheet_index(required(p, "sheet")?).ok_or_else(|| error("Worksheet is missing"))?;
+    Ok((si, cell(p, "cell")?))
+}
+
+fn import_tensor(s: &mut Session, p: &Json) -> Result<Json> {
+    let (si, start) = tensor_file_target(s, p)?;
+    let path = required(p, "path")?;
+    let archive = tensor_file_kind(path)?;
+    ensure_destination(s.doc()?, si, start, true)?;
+    let bytes = crate::io::read_file_limited(path, MAX_NUMPY_FILE_BYTES)?;
+    let tensors = if archive {
+        axiomorph_tensor::decode_npz(&bytes).map_err(|e| error(e.to_string()))?
+    } else {
+        vec![("array".to_owned(), axiomorph_tensor::decode_npy(&bytes).map_err(|e| error(e.to_string()))?)]
+    };
+    drop(bytes);
+    // Preflight all cells; NPZ entry names occupy the column next to the tensor handles.
+    let mut targets = Vec::with_capacity(tensors.len());
+    for (i, _) in tensors.iter().enumerate() {
+        let at = start.offset(i as i64, 0).ok_or_else(|| error("Tensor import exceeds the worksheet boundary"))?;
+        ensure_destination(s.doc()?, si, at, true)?;
+        let name_at = if archive {
+            let name_at = at.offset(0, 1).ok_or_else(|| error("NPZ import needs one adjacent column for entry names"))?;
+            ensure_destination(s.doc()?, si, name_at, true)?;
+            Some(name_at)
+        } else {
+            None
+        };
+        targets.push((at, name_at));
+    }
+    let count = tensors.len();
+    edit(s, |cx| {
+        for ((name, tensor), (at, name_at)) in tensors.into_iter().zip(targets) {
+            let key = cx.wb.tensors.insert(tensor.buffer()).map_err(|e| error(e.to_string()))?;
+            let sh = cx.sheet_mut(si)?;
+            let mut c = Cell::value(Value::from(key));
+            c.style = sh.style_id(at);
+            sh.cells.set(at, c);
+            if let Some(name_at) = name_at {
+                let mut name_cell = Cell::value(Value::from(name));
+                name_cell.style = sh.style_id(name_at);
+                sh.cells.set(name_at, name_cell);
+                cx.touch(si, name_at);
+            }
+            cx.touch(si, at);
+        }
+        Ok(())
+    })?;
+    Ok(json!({"imported":count,"firstCell":start.a1(),"archiveNamesInNextColumn":archive}))
+}
+
+fn export_tensor(s: &mut Session, p: &Json) -> Result<Json> {
+    let (si, at) = tensor_file_target(s, p)?;
+    let path = required(p, "path")?;
+    let archive = tensor_file_kind(path)?;
+    let d = s.doc()?;
+    let sheet = d.wb.sheet(si).ok_or_else(|| error("Worksheet is missing"))?;
+    let value = sheet.value(at);
+    let data = value.as_text().and_then(|key| d.wb.tensors.get(key)).ok_or_else(|| error("Choose a native tensor cell"))?;
+    let tensor = axiomorph_tensor::Tensor::from_buffer(data);
+    let bytes = if archive {
+        axiomorph_tensor::encode_npz(&[(str_param(p, "name").unwrap_or("array"), &tensor)])
+    } else {
+        axiomorph_tensor::encode_npy(&tensor)
+    }
+    .map_err(|e| error(e.to_string()))?;
+    crate::io::write_new_file(path, &bytes)?;
+    Ok(json!({"exported":true,"bytes":bytes.len()}))
 }
 
 fn selected_source(p: &Json) -> Result<u64> {
@@ -530,6 +621,34 @@ mod tests {
     }
     fn state(s: &mut Session) -> String {
         s.execute("workspace.tensorLinks", json!({})).unwrap()[0]["status"].as_str().unwrap().to_owned()
+    }
+
+    #[test]
+    fn numpy_import_is_transactional_and_export_refuses_overwrite() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("input.npz");
+        let output = dir.path().join("output.npy");
+        let t = axiomorph_tensor::Tensor::from_values(&[2], vec![3., 7.]).unwrap();
+        std::fs::write(&source, axiomorph_tensor::encode_npz(&[("first", &t), ("second", &t)]).unwrap()).unwrap();
+        let mut s = Session::new();
+        book(&mut s);
+        set(&mut s, "B2", "occupied");
+        let params = json!({"path":source,"sheet":"Sheet1","cell":"A1"});
+        assert!(s.execute("file.tensorImport", params.clone()).is_err());
+        assert!(s.doc().unwrap().wb.tensors.is_empty());
+        assert!(s.doc().unwrap().wb.sheet(0).unwrap().value(CellRef::new(0, 0)).is_empty());
+        set(&mut s, "B2", "");
+        assert_eq!(s.execute("file.tensorImport", params).unwrap()["imported"], 2);
+        let sh = s.doc().unwrap().wb.sheet(0).unwrap();
+        assert_eq!(sh.value(CellRef::new(0, 1)).as_text(), Some("first"));
+        let params = json!({"path":output,"sheet":"Sheet1","cell":"A1"});
+        s.execute("file.tensorExport", params.clone()).unwrap();
+        assert!(s.execute("file.tensorExport", params).is_err());
+        assert_eq!(axiomorph_tensor::decode_npy(&std::fs::read(output).unwrap()).unwrap().values(), vec![3., 7.]);
+        s.execute("edit.undo", json!({})).unwrap();
+        assert!(s.doc().unwrap().wb.sheet(0).unwrap().value(CellRef::new(0, 0)).is_empty());
+        s.execute("edit.redo", json!({})).unwrap();
+        assert!(!s.doc().unwrap().wb.tensors.is_empty());
     }
 
     #[test]
