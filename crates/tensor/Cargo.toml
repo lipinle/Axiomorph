@@ -1,0 +1,24 @@
+[package]
+name = "axiomorph-tensor"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "Bounded multidimensional numerical computing for Axiomorph"
+
+[dependencies]
+craft-opc = { workspace = true }
+gridcraft-core = { workspace = true }
+ndarray = { workspace = true }
+faer = { workspace = true }
+rayon = { workspace = true }
+thiserror = "2"
+zip = { workspace = true }
+
+[lints]
+workspace = true
+
+[[bench]]
+name = "cpu"
+harness = false

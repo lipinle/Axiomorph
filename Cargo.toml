@@ -12,6 +12,7 @@ repository = "https://github.com/lipinle/Axiomorph"
 
 [workspace.dependencies]
 # internal
+axiomorph-tensor = { path = "crates/tensor" }
 gridcraft-core = { path = "crates/core" }
 gridcraft-numfmt = { path = "crates/numfmt" }
 gridcraft-sandbox = { path = "crates/sandbox" }
@@ -63,7 +64,9 @@ log = "0.4"
 # All date/time conversion goes through chrono (no hand-rolled calendar code beyond the 400-year range extension; AGENTS.md).
 chrono = { version = "0.4.45", default-features = false, features = ["std", "clock"] }
 web-time = "1.1.0"
-rayon = "1"
+rayon = "=1.12.0"
+ndarray = { version = "=0.17.2", features = ["rayon"] }
+faer = { version = "=0.24.4", default-features = false, features = ["std", "rayon", "linalg"] }
 regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
 quick-xml = "0.41"
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }

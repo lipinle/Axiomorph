@@ -61,6 +61,9 @@ pub fn writes_file(id: &str, params: &Json) -> bool {
 /// becomes a path when the step runs, and exports write to `""` and `" "` as file names. The
 /// runner checks the parameters both as written and as resolved.
 pub fn macro_policy(id: &str, params: &Json, trust: Trust) -> Policy {
+    if crate::cmd::office_command_removed(id) {
+        return Policy::Deny("command removed from Axiomorph".into());
+    }
     let has_path = params.get("path").is_some_and(|p| !p.is_null());
     let base = if EXPORTS.contains(&id) {
         if has_path { Policy::NeedsPermission("writes a file".into()) } else { Policy::Allow }
@@ -118,12 +121,12 @@ mod tests {
             assert!(matches!(macro_policy(id, &none, Trust::Local), Policy::Deny(_)), "{id}");
             assert!(matches!(macro_policy(id, &path, Trust::FromFile), Policy::Deny(_)), "{id}");
         }
-        for id in ["data.getData", "data.fromTextCsv", "insert.picture", "pageLayout.background", "file.exportPdf", "file.print", "file.exportCsv"] {
+        for id in ["data.getData", "data.fromTextCsv", "file.exportPdf", "file.print", "file.exportCsv"] {
             assert!(matches!(macro_policy(id, &path, Trust::Local), Policy::NeedsPermission(_)), "{id}");
             assert!(matches!(macro_policy(id, &path, Trust::FromFile), Policy::NeedsPermission(_)), "{id}");
         }
         // Without a path they touch no file.
-        for id in ["data.getData", "insert.picture", "file.exportPdf", "file.saveBytes", "file.printPreview"] {
+        for id in ["data.getData", "file.exportPdf", "file.saveBytes", "file.printPreview"] {
             assert_eq!(macro_policy(id, &none, Trust::Local), Policy::Allow, "{id}");
             assert_eq!(macro_policy(id, &json!({"path": null}), Trust::Local), Policy::Allow, "{id}");
         }
@@ -134,9 +137,13 @@ mod tests {
                 assert!(matches!(macro_policy(id, &p, Trust::Local), Policy::NeedsPermission(_)), "{id} {p}");
             }
         }
-        for id in ["cell.set", "home.bold", "view.macros", "edit.copy", "file.properties"] {
+        for id in ["cell.set", "home.bold", "edit.copy", "file.properties"] {
             assert_eq!(macro_policy(id, &none, Trust::Local), Policy::Allow, "{id}");
             assert!(matches!(macro_policy(id, &none, Trust::FromFile), Policy::Ask(_)), "{id}");
+        }
+        for id in ["insert.picture", "pageLayout.background", "view.macros", "control.press"] {
+            assert!(matches!(macro_policy(id, &none, Trust::Local), Policy::Deny(_)), "{id}");
+            assert!(matches!(macro_policy(id, &path, Trust::FromFile), Policy::Deny(_)), "{id}");
         }
         assert!(!previewable("data.solver") && previewable("cell.set"));
     }
@@ -144,7 +151,7 @@ mod tests {
     #[test]
     fn every_listed_command_exists() {
         for id in ALLOWED.iter().chain(READS_FILES).chain(EXPORTS).chain(DENIED.iter().map(|(id, _)| id)).chain(&["data.solver"]) {
-            assert!(crate::find_command(id).is_some(), "{id}");
+            assert_eq!(crate::find_command(id).is_none(), crate::cmd::office_command_removed(id), "{id}");
         }
     }
 }

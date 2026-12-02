@@ -66,6 +66,7 @@ fn click(h: &mut Harness, label: &str) {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn new_macro_add_step_through_the_picker_and_save() {
     let mut h = harness();
     click(&mut h, "New Macro");
@@ -86,6 +87,7 @@ fn new_macro_add_step_through_the_picker_and_save() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn the_gutter_toggles_breakpoints() {
     let mut h = harness();
     three(&mut h);
@@ -96,6 +98,7 @@ fn the_gutter_toggles_breakpoints() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn dragging_a_step_reorders_the_list() {
     let mut h = harness();
     three(&mut h);
@@ -118,6 +121,7 @@ fn dragging_a_step_reorders_the_list() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn step_continue_and_finish_as_one_undo_step() {
     let mut h = harness();
     three(&mut h);
@@ -147,6 +151,7 @@ fn step_continue_and_finish_as_one_undo_step() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn run_to_here_then_stop_asks_whether_to_keep_the_changes() {
     for keep in [false, true] {
         let mut h = harness();
@@ -178,6 +183,7 @@ fn pick_step_3_cell(h: &mut Harness) {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn a_pick_ends_when_its_box_leaves_the_screen() {
     // Choosing another step hides the picking box; a selection made meanwhile must not land in
     // it when the step is shown again.
@@ -197,6 +203,7 @@ fn a_pick_ends_when_its_box_leaves_the_screen() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn debugging_never_writes_the_selection_into_a_reference_box() {
     // A reference box that was picking from the grid stays out of it once an action starts, and
     // the selections the debugger makes while it runs never land in a box or dirty the draft.
@@ -225,6 +232,7 @@ fn debugging_never_writes_the_selection_into_a_reference_box() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn step_into_from_the_macros_dialog_pauses_before_the_first_step() {
     let mut h = harness();
     three(&mut h);
@@ -240,6 +248,7 @@ fn step_into_from_the_macros_dialog_pauses_before_the_first_step() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn a_recorded_macro_opens_in_the_editor() {
     let mut h = harness();
     click(&mut h, "Record Macro");
@@ -260,6 +269,7 @@ fn a_recorded_macro_opens_in_the_editor() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn run_from_the_editor_asks_before_writing_over_data() {
     let mut h = harness();
     h.state_mut().run("cell.set", json!({"cell": "A2", "input": "keep me"})).unwrap();
@@ -277,6 +287,7 @@ fn run_from_the_editor_asks_before_writing_over_data() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn a_new_macro_never_replaces_one_with_its_name() {
     let mut h = harness();
     three(&mut h);
@@ -306,6 +317,7 @@ fn a_new_macro_never_replaces_one_with_its_name() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn a_rename_that_lands_before_a_failed_save_is_remembered() {
     let mut h = harness();
     three(&mut h);
@@ -333,6 +345,7 @@ fn a_rename_that_lands_before_a_failed_save_is_remembered() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn another_dialog_never_replaces_the_open_editor() {
     let mut h = harness();
     three(&mut h);
@@ -349,6 +362,7 @@ fn another_dialog_never_replaces_the_open_editor() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn enter_in_change_never_picks_a_control_step() {
     let mut h = harness();
     three(&mut h);
@@ -369,6 +383,7 @@ fn enter_in_change_never_picks_a_control_step() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn the_editor_works_only_on_the_workbook_it_opened_in() {
     let mut h = harness();
     // A new macro whose one step writes A1, not saved yet.
@@ -415,6 +430,7 @@ fn the_editor_works_only_on_the_workbook_it_opened_in() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn a_deferred_close_acts_on_the_editors_window_whichever_window_is_active_meanwhile() {
     let mut h = harness();
     edited_new_macro(&mut h);
@@ -480,6 +496,7 @@ fn step_commands(h: &mut Harness) -> Vec<egui::ViewportCommand> {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn quitting_asks_about_the_editors_unsaved_steps_first() {
     let mut h = harness();
     three(&mut h);
@@ -509,6 +526,7 @@ fn quitting_asks_about_the_editors_unsaved_steps_first() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn quitting_with_the_editor_open_still_asks_about_unsaved_workbooks() {
     let mut h = harness();
     three(&mut h);
@@ -526,6 +544,7 @@ fn quitting_with_the_editor_open_still_asks_about_unsaved_workbooks() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn a_dialog_asked_for_over_the_editor_says_why_it_did_not_open() {
     let mut h = harness();
     three(&mut h);
@@ -538,6 +557,7 @@ fn a_dialog_asked_for_over_the_editor_says_why_it_did_not_open() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn the_control_channels_cancel_closes_the_editor_as_its_own_close_does() {
     let mut h = harness();
     three(&mut h);
@@ -565,6 +585,7 @@ fn the_control_channels_cancel_closes_the_editor_as_its_own_close_does() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn the_editor_fits_a_narrow_window() {
     for size in [egui::vec2(600.0, 480.0), egui::vec2(480.0, 400.0)] {
         let mut session = Session::new();
@@ -595,6 +616,7 @@ fn the_editor_fits_a_narrow_window() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn a_macro_at_the_step_limit_opens_without_freezing_the_editor() {
     let mut h = harness();
     let steps: Vec<_> = (0..gridcraft_engine::model::MAX_MACRO_STEPS)
@@ -639,6 +661,7 @@ fn asks_about(h: &Harness, name: &str) -> bool {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn closing_the_workbook_asks_about_an_unsaved_draft_first() {
     let mut h = harness();
     edited_new_macro(&mut h);
@@ -674,6 +697,7 @@ fn closing_the_workbook_asks_about_an_unsaved_draft_first() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn save_in_the_question_saves_the_macro_then_the_workbook_asks_about_itself() {
     let path = std::env::temp_dir().join(format!("gridcraft-macro-draft-{}.xlsx", std::process::id()));
     let _ = std::fs::remove_file(&path);
@@ -700,6 +724,7 @@ fn save_in_the_question_saves_the_macro_then_the_workbook_asks_about_itself() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn a_draft_that_cannot_be_saved_keeps_its_workbook_open() {
     let mut h = harness();
     h.state_mut().run("macro.save", json!({"macro": {"name": "Taken", "steps": []}})).unwrap();
@@ -725,6 +750,7 @@ fn a_draft_that_cannot_be_saved_keeps_its_workbook_open() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn an_untouched_new_macro_does_not_make_closing_ask() {
     let mut h = harness();
     h.state_mut().open_dialog("macroEditor", json!({}));
@@ -740,6 +766,7 @@ fn an_untouched_new_macro_does_not_make_closing_ask() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn a_new_macros_name_change_alone_makes_closing_ask() {
     let mut h = harness();
     h.state_mut().open_dialog("macroEditor", json!({}));
@@ -766,6 +793,7 @@ fn request_quit(h: &mut Harness) -> Vec<egui::ViewportCommand> {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn quit_asks_about_the_editors_unsaved_steps_first() {
     let mut h = harness();
     edited_new_macro(&mut h);
@@ -791,6 +819,7 @@ fn quit_asks_about_the_editors_unsaved_steps_first() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn a_refused_save_while_quitting_stops_the_quit() {
     let mut h = harness();
     h.state_mut().run("macro.save", json!({"macro": {"name": "Taken", "steps": []}})).unwrap();
@@ -823,6 +852,7 @@ fn a_refused_save_while_quitting_stops_the_quit() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn an_untouched_new_macro_closes_without_asking_however_the_editor_closes() {
     let mut h = harness();
     let ctx = h.ctx.clone();
@@ -850,6 +880,7 @@ fn an_untouched_new_macro_closes_without_asking_however_the_editor_closes() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn closing_the_window_that_shows_the_editor_asks_about_its_draft() {
     let mut h = harness();
     edited_new_macro(&mut h);
@@ -880,6 +911,7 @@ fn closing_the_window_that_shows_the_editor_asks_about_its_draft() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn closing_the_window_that_shows_a_saved_editor_closes_the_editor_with_it() {
     let mut h = harness();
     three(&mut h);
@@ -897,6 +929,7 @@ fn closing_the_window_that_shows_a_saved_editor_closes_the_editor_with_it() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn a_close_request_during_the_editors_save_dialog_waits_for_it() {
     let mut h = harness();
     edited_new_macro(&mut h);
@@ -935,6 +968,7 @@ fn a_close_request_during_the_editors_save_dialog_waits_for_it() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn a_different_close_during_the_editors_question_is_refused_until_it_is_answered() {
     let mut h = harness();
     edited_new_macro(&mut h);
@@ -984,6 +1018,7 @@ fn a_different_close_during_the_editors_question_is_refused_until_it_is_answered
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn quitting_with_a_draft_in_one_window_and_unsaved_cells_in_another_asks_in_order_and_cancel_stops_it() {
     let mut h = harness();
     // Book1, saved, with an unsaved draft in its window; Book2 with unsaved cells in its own.

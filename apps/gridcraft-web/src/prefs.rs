@@ -6,9 +6,9 @@
 use gridcraft_ui_egui::SheetApp;
 
 /// The `localStorage` key for the desktop's `ui.json`.
-pub const UI_KEY: &str = "gridcraft.ui";
+pub const UI_KEY: &str = "axiomorph.ui";
 /// The `localStorage` key for the desktop's `prefs.json`.
-pub const PREFS_KEY: &str = "gridcraft.prefs";
+pub const PREFS_KEY: &str = "axiomorph.prefs";
 /// Largest stored value read back (`localStorage` holds about 5 MB per site).
 const MAX_STORED: usize = 1 << 20;
 

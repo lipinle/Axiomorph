@@ -15,6 +15,9 @@ pub struct Services {
     pub print_native: Option<printing::Submit>,
     pub pick_open: Option<Box<dyn Fn() -> Option<String>>>,
     pub pick_save: Option<PickSave>,
+    /// Separate native NumPy import and tensor export pickers; absent on embedded/web hosts.
+    pub pick_tensor: Option<Box<dyn Fn() -> Option<String>>>,
+    pub pick_tensor_save: Option<PickSave>,
     /// Native picture picker (PNG/JPEG), separate from workbook opening.
     pub pick_picture: Option<Box<dyn Fn() -> Option<String>>>,
     /// Browser picture picker. Each dialog owns its inbox, so canceled picks cannot

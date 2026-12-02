@@ -1,0 +1,312 @@
+//! Conservative tracing of workbook-owned tensor handles at settled edit boundaries.
+//! AXT2 handles are opaque references, not durable identifiers outside a workbook snapshot.
+//! Because text expressions can reconstruct handles, only a strictly traceable subset permits GC.
+use crate::{TensorStore, Workbook};
+use gridcraft_core::TENSOR_REFERENCE_PREFIX;
+use gridcraft_formula::{BinOp, Expr, parse_name};
+use serde::Serialize;
+use std::{collections::BTreeSet, io};
+
+const KEY_LEN: usize = 69;
+// Bound scan work, including unusual documents with embedded binary content. On any failure
+// keep the entire pool: never make a decision using a partially scanned workbook.
+const MAX_SCAN_BYTES: usize = 64 * 1024 * 1024;
+
+struct Scan {
+    known: BTreeSet<String>,
+    live: BTreeSet<String>,
+    key: [u8; KEY_LEN],
+    len: usize,
+    bytes: usize,
+}
+
+impl Scan {
+    fn new(store: &TensorStore) -> Self {
+        Self { known: store.keys(), live: BTreeSet::new(), key: [0; KEY_LEN], len: 0, bytes: 0 }
+    }
+
+    fn feed(&mut self, b: u8) {
+        let prefix = TENSOR_REFERENCE_PREFIX.as_bytes();
+        if self.len < prefix.len() {
+            if b == prefix[self.len] {
+                self.key[self.len] = b;
+                self.len += 1;
+            } else {
+                self.len = usize::from(b == prefix[0]);
+                self.key[0] = prefix[0];
+            }
+        } else if b.is_ascii_digit() || (b'a'..=b'f').contains(&b) {
+            self.key[self.len] = b;
+            self.len += 1;
+            if self.len == KEY_LEN {
+                if let Ok(key) = std::str::from_utf8(&self.key)
+                    && self.known.contains(key)
+                {
+                    self.live.insert(key.to_owned());
+                }
+                self.len = 0;
+            }
+        } else {
+            self.len = usize::from(b == prefix[0]);
+            self.key[0] = prefix[0];
+        }
+    }
+
+    fn scan<T: Serialize>(&mut self, content: &T) -> Option<()> {
+        self.len = 0;
+        serde_json::to_writer(self, content).ok()
+    }
+}
+
+impl io::Write for Scan {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.bytes = self.bytes.saturating_add(buf.len());
+        if self.bytes > MAX_SCAN_BYTES {
+            return Err(io::Error::other("tensor GC scan budget"));
+        }
+        for &b in buf {
+            self.feed(b);
+        }
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+pub(crate) fn referenced_keys<T: Serialize>(store: &TensorStore, content: &T) -> Option<BTreeSet<String>> {
+    let mut scan = Scan::new(store);
+    scan.scan(content)?;
+    Some(scan.live)
+}
+
+// AXT2 is currently a text value. Arbitrary string construction, Python and dynamic calls
+// can reconstruct an otherwise invisible key. A whitelist (not a blacklist of known string
+// functions) makes unsupported and future formula nodes fail closed.
+fn traceable(expr: &Expr, remaining: &mut usize) -> bool {
+    let mut safe = true;
+    expr.walk(&mut |node| {
+        if *remaining == 0 {
+            safe = false;
+            return;
+        }
+        *remaining -= 1;
+        safe &= match node {
+            Expr::Number(_) | Expr::Text(_) | Expr::Bool(_) | Expr::Error(_) | Expr::Ref(_) | Expr::Name(_) | Expr::Missing => true,
+            Expr::Array(_) | Expr::Paren(_) => true,
+            Expr::Binary(op, ..) => matches!(
+                op,
+                BinOp::Add
+                    | BinOp::Sub
+                    | BinOp::Mul
+                    | BinOp::Div
+                    | BinOp::Pow
+                    | BinOp::Eq
+                    | BinOp::Ne
+                    | BinOp::Lt
+                    | BinOp::Gt
+                    | BinOp::Le
+                    | BinOp::Ge
+            ),
+            Expr::Call(name, _) => matches!(
+                name.as_str(),
+                "TENSOR"
+                    | "TENSOR.FULL"
+                    | "TENSOR.SHAPE"
+                    | "TENSOR.RANK"
+                    | "TENSOR.GET"
+                    | "TENSOR.ARRAY"
+                    | "TENSOR.VALUES"
+                    | "TENSOR.RESHAPE"
+                    | "TENSOR.SLICE"
+                    | "TENSOR.TRANSPOSE"
+                    | "TENSOR.PERMUTE"
+                    | "TENSOR.BROADCAST"
+                    | "TENSOR.ADD"
+                    | "TENSOR.SUB"
+                    | "TENSOR.MUL"
+                    | "TENSOR.DIV"
+                    | "TENSOR.POW"
+                    | "TENSOR.SQRT"
+                    | "TENSOR.SUM"
+                    | "TENSOR.MEAN"
+                    | "TENSOR.MATMUL"
+                    | "TENSOR.EINSUM"
+                    | "TENSOR.INVERSE"
+                    | "TENSOR.DET"
+                    | "TENSOR.SOLVE"
+            ),
+            _ => false,
+        };
+    });
+    safe
+}
+
+fn traceable_workbook(wb: &Workbook) -> bool {
+    // These features can evaluate expressions outside the ordinary cell/name formula graph.
+    // Do not guess which of their serialized fields are executable.
+    if !wb.macros.is_empty() || !wb.macros_read.is_empty() {
+        return false;
+    }
+    let mut remaining = 1_000_000usize;
+    for sheet in &wb.sheets {
+        if !sheet.cond_formats.is_empty()
+            || !sheet.validations.is_empty()
+            || !sheet.tables.is_empty()
+            || !sheet.charts.is_empty()
+            || !sheet.pivots.is_empty()
+            || !sheet.controls.is_empty()
+            || !sheet.shapes.is_empty()
+        {
+            return false;
+        }
+        for (_, cell) in sheet.cells.iter() {
+            if remaining == 0 || cell.py.is_some() {
+                return false;
+            }
+            remaining -= 1;
+            if let Some(formula) = &cell.formula
+                && formula.with_expr(|expr| traceable(expr, &mut remaining)) != Some(true)
+            {
+                return false;
+            }
+        }
+    }
+    wb.names.iter().all(|name| {
+        if remaining == 0 {
+            return false;
+        }
+        remaining -= 1;
+        parse_name(&name.formula).is_ok_and(|expr| traceable(&expr, &mut remaining))
+    })
+}
+
+impl Workbook {
+    /// Complete serialized model plus runtime spills, Python cached values, defined names and
+    /// session pins. Opaque legacy parts cannot be traced safely and disable automatic sweeping.
+    /// The caller must run this only after all temporary calculation values have been committed.
+    /// Returns None if no sweep is needed or a complete scan cannot be made.
+    pub fn tensor_gc_roots(&self, pins: &[&str]) -> Option<BTreeSet<String>> {
+        if self.tensors.is_empty()
+            || self.preserved.is_some()
+            || self.vba_project.is_some()
+            || !self.macros_unread.is_empty()
+            || self.sheets.iter().any(|sheet| sheet.preserved.is_some())
+            || !self.valid_tensor_links()
+            || !traceable_workbook(self)
+        {
+            return None;
+        }
+        let mut scan = Scan::new(&self.tensors);
+        // The shallow copy shares sheets/payloads. Never serialize the numerical pool itself.
+        let mut metadata = self.clone();
+        metadata.tensors = TensorStore::default();
+        scan.scan(&metadata)?;
+        // Spill values are intentionally not serialized by Sheet.
+        for sheet in &self.sheets {
+            for value in sheet.spill.values() {
+                scan.scan(value)?;
+            }
+        }
+        for &key in pins {
+            if scan.known.contains(key) {
+                scan.live.insert(key.to_owned());
+            }
+        }
+        (scan.live.len() < scan.known.len()).then_some(scan.live)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Cell, DefinedName, Formula, PyCode};
+    use gridcraft_core::{CellRef, TensorBuffer, Value};
+    use std::sync::Arc;
+
+    fn add(wb: &Workbook, n: f64) -> String {
+        wb.tensors.insert(Arc::new(TensorBuffer::new(vec![2], vec![n; 2]).unwrap())).unwrap()
+    }
+
+    #[test]
+    fn traces_cached_values_names_spills_and_pins() {
+        let mut wb = Workbook::new();
+        let cell = add(&wb, 1.);
+        let name = add(&wb, 2.);
+        let spill = add(&wb, 3.);
+        let pin = add(&wb, 4.);
+        let dead = add(&wb, 5.);
+        let sh = wb.sheet_mut(0).unwrap();
+        sh.cells.set(CellRef::new(100, 100), Cell::value(Value::from(cell.clone())));
+        sh.spill.insert(CellRef::new(101, 100), Value::from(spill.clone()));
+        wb.names.push(DefinedName { name: "Kept".into(), scope: None, formula: format!("=\"{name}\""), comment: String::new(), hidden: true });
+        let roots = wb.tensor_gc_roots(&[pin.as_str()]).unwrap();
+        assert_eq!(roots, BTreeSet::from([cell, name, spill, pin]));
+        assert_eq!(wb.tensors.retain_reachable(&roots).unwrap(), 1);
+        assert!(wb.tensors.get(&dead).is_none());
+    }
+
+    #[test]
+    fn dynamic_formulas_and_python_fail_closed() {
+        let mut wb = Workbook::new();
+        let key = add(&wb, 7.);
+        let (prefix, digest) = key.split_at(5);
+        for expression in [
+            format!("=\"{prefix}\"&\"{digest}\""),
+            format!("=TENSOR.SUM(CONCAT(\"{prefix}\",\"{digest}\"))"),
+            "=INDIRECT(A1)".into(),
+            "=IF(FALSE,A1,0)".into(),
+        ] {
+            wb.sheet_mut(0).unwrap().cells.set(CellRef::new(0, 0), Cell::formula(Formula::new(&expression)));
+            assert!(wb.tensor_gc_roots(&[]).is_none());
+            assert!(wb.tensors.get(&key).is_some());
+        }
+        let python = Cell { py: Some(Arc::new(PyCode::new("1"))), ..Cell::default() };
+        wb.sheet_mut(0).unwrap().cells.set(CellRef::new(0, 0), python);
+        assert!(wb.tensor_gc_roots(&[]).is_none());
+        let _ = wb.sheet_mut(0).unwrap().cells.remove(CellRef::new(0, 0));
+        wb.names.push(DefinedName {
+            name: "Dynamic".into(),
+            scope: None,
+            formula: format!("\"{prefix}\"&\"{digest}\""),
+            comment: String::new(),
+            hidden: false,
+        });
+        assert!(wb.tensor_gc_roots(&[]).is_none());
+        wb.names.clear();
+        assert_eq!(wb.tensor_gc_roots(&[]).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn imports_shared_payload_from_clipboard_content() {
+        let source = Workbook::new();
+        let dest = Workbook::new();
+        let key = add(&source, 1.);
+        dest.tensors.import_referenced(&source.tensors, &Cell::value(Value::from(key.clone()))).unwrap();
+        assert!(Arc::ptr_eq(&source.tensors.get(&key).unwrap(), &dest.tensors.get(&key).unwrap()));
+    }
+
+    #[test]
+    #[ignore = "explicit release memory benchmark"]
+    fn tensor_gc_benchmark() {
+        let mut wb = Workbook::new();
+        for i in 0..128_u32 {
+            let data = Arc::new(TensorBuffer::new(vec![32_768], vec![f64::from(i); 32_768]).unwrap());
+            let key = wb.tensors.insert(data).unwrap();
+            if i < 32 {
+                let cell = Cell { value: Value::from(key), ..Cell::formula(Formula::new("=TENSOR.FULL(\"32768\",1)")) };
+                wb.sheet_mut(0).unwrap().cells.set(CellRef::new(i, 0), cell);
+            }
+        }
+        let before = wb.tensors.logical_payload_bytes();
+        for _ in 0..100 {
+            let mut snapshot = wb.clone();
+            let roots = snapshot.tensor_gc_roots(&[]).unwrap();
+            assert_eq!(snapshot.tensors.retain_reachable(&roots).unwrap(), 96);
+            assert_eq!(snapshot.tensors.logical_payload_bytes(), before / 4);
+            std::hint::black_box(snapshot);
+        }
+        println!("100 sweeps; logical bytes before={before}, after={}", before / 4);
+    }
+}

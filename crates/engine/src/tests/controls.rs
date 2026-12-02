@@ -26,7 +26,7 @@ fn err(r: crate::Result<Json>) -> String {
 #[test]
 fn numbers_are_whole_and_each_rule_has_its_own_error() {
     let mut s = s();
-    let ok = s.execute("insert.slider", json!({"at": "D2", "min": 10, "max": 50, "step": 5, "page": 10})).unwrap();
+    let ok = s.execute_legacy_fixture("insert.slider", json!({"at": "D2", "min": 10, "max": 50, "step": 5, "page": 10})).unwrap();
     let c = control(&s, id(&ok));
     assert_eq!((c.kind, c.min, c.max, c.step, c.page, c.value), (ControlKind::Slider, 10, 50, 5, 10, 10));
     for (p, needle) in [
@@ -44,17 +44,17 @@ fn numbers_are_whole_and_each_rule_has_its_own_error() {
         (json!({"link": "Nowhere!A1"}), "isn't a cell of this workbook"),
         (json!({"link": "A1:B2"}), "isn't a cell"),
     ] {
-        let e = err(s.execute("insert.slider", p.clone()));
+        let e = err(s.execute_legacy_fixture("insert.slider", p.clone()));
         assert!(e.contains(needle), "{p}: {e}");
     }
     // A spin button has no page change, so a page below the step is fine.
-    s.execute("insert.spinButton", json!({"step": 5, "page": 2})).unwrap();
+    s.execute_legacy_fixture("insert.spinButton", json!({"step": 5, "page": 2})).unwrap();
     // Numbers in text are numbers.
-    let n = id(&s.execute("insert.spinButton", json!({"min": "3", "max": "9"})).unwrap());
+    let n = id(&s.execute_legacy_fixture("insert.spinButton", json!({"min": "3", "max": "9"})).unwrap());
     let c = control(&s, n);
     assert_eq!((c.min, c.max, c.value), (3, 9, 3));
     // A larger step pulls a slider's default page up with it.
-    let n = id(&s.execute("insert.slider", json!({"max": 1000, "step": 50})).unwrap());
+    let n = id(&s.execute_legacy_fixture("insert.slider", json!({"max": 1000, "step": 50})).unwrap());
     let c = control(&s, n);
     assert_eq!(c.page, 50);
     // The model checks the same rules.
@@ -67,11 +67,11 @@ fn numbers_are_whole_and_each_rule_has_its_own_error() {
 fn set_value_clamps_snaps_and_writes_the_link_as_one_undo_step() {
     let mut s = s();
     s.execute("cell.set", json!({"cell": "C1", "input": "=B1*2"})).unwrap();
-    let c = id(&s.execute("insert.slider", json!({"link": "B1", "min": 10, "max": 100, "step": 5})).unwrap());
+    let c = id(&s.execute_legacy_fixture("insert.slider", json!({"link": "B1", "min": 10, "max": 100, "step": 5})).unwrap());
     assert_eq!(control(&s, c).link.as_deref(), Some("$B$1"));
     let before = undo_len(&s);
     for (given, want) in [(37.0, 35.0), (38.0, 40.0), (-5.0, 10.0), (1e9, 100.0), (99.0, 100.0), (12.4, 10.0)] {
-        let r = s.execute("control.setValue", json!({"id": c, "value": given})).unwrap();
+        let r = s.execute_legacy_fixture("control.setValue", json!({"id": c, "value": given})).unwrap();
         assert_eq!(r["value"], json!(want as u32), "{given}");
         assert_eq!(v(&s, "B1"), Value::Number(want), "{given}");
         assert_eq!(v(&s, "C1"), Value::Number(want * 2.0), "dependents recalculate");
@@ -83,20 +83,20 @@ fn set_value_clamps_snaps_and_writes_the_link_as_one_undo_step() {
     assert_eq!(control(&s, c).value, 100);
     // Setting the value it already has adds no step.
     let n = undo_len(&s);
-    s.execute("control.setValue", json!({"id": c, "value": 100})).unwrap();
+    s.execute_legacy_fixture("control.setValue", json!({"id": c, "value": 100})).unwrap();
     assert_eq!(undo_len(&s), n);
     for p in [json!({"id": c}), json!({"id": c, "value": "x"}), json!({"id": 999, "value": 1}), json!({"value": 1})] {
-        assert!(s.execute("control.setValue", p).is_err());
+        assert!(s.execute_legacy_fixture("control.setValue", p).is_err());
     }
     // A button has no value.
-    let b = id(&s.execute("insert.button", json!({})).unwrap());
-    assert!(err(s.execute("control.setValue", json!({"id": b, "value": 1}))).contains("control.press"));
+    let b = id(&s.execute_legacy_fixture("insert.button", json!({})).unwrap());
+    assert!(err(s.execute_legacy_fixture("control.setValue", json!({"id": b, "value": 1}))).contains("control.press"));
 }
 
 #[test]
 fn editing_the_linked_cell_moves_the_control() {
     let mut s = s();
-    let c = id(&s.execute("insert.spinButton", json!({"link": "$B$2", "max": 20, "step": 2})).unwrap());
+    let c = id(&s.execute_legacy_fixture("insert.spinButton", json!({"link": "$B$2", "max": 20, "step": 2})).unwrap());
     s.execute("cell.set", json!({"cell": "B2", "input": "7"})).unwrap();
     assert_eq!(control(&s, c).value, 8, "snapped to the step");
     s.execute("cell.set", json!({"cell": "B2", "input": "500"})).unwrap();
@@ -105,12 +105,12 @@ fn editing_the_linked_cell_moves_the_control() {
     assert_eq!(control(&s, c).value, 20, "text leaves it where it was");
     // A new control starts at what its cell holds.
     s.execute("cell.set", json!({"cell": "D4", "input": "12"})).unwrap();
-    let d = id(&s.execute("insert.slider", json!({"link": "D4", "max": 20})).unwrap());
+    let d = id(&s.execute_legacy_fixture("insert.slider", json!({"link": "D4", "max": 20})).unwrap());
     assert_eq!(control(&s, d).value, 12);
     // A linked cell on another sheet.
     s.execute("home.insertSheet", json!({"name": "Data Sheet"})).unwrap();
     s.execute("sheet.activate", json!({"sheet": "Sheet1"})).unwrap();
-    let e = id(&s.execute("insert.slider", json!({"link": "'Data Sheet'!a1", "value": 30})).unwrap());
+    let e = id(&s.execute_legacy_fixture("insert.slider", json!({"link": "'Data Sheet'!a1", "value": 30})).unwrap());
     assert_eq!(control(&s, e).link.as_deref(), Some("'Data Sheet'!$A$1"));
     let wb = &s.doc().unwrap().wb;
     let other = wb.sheet(wb.sheet_index("Data Sheet").unwrap()).unwrap();
@@ -121,66 +121,70 @@ fn editing_the_linked_cell_moves_the_control() {
 fn format_replies_with_the_value_a_new_link_gives() {
     let mut s = s();
     s.execute("cell.set", json!({"cell": "C5", "input": "30"})).unwrap();
-    let c = id(&s.execute("insert.slider", json!({"link": "B1", "max": 100, "value": 10})).unwrap());
+    let c = id(&s.execute_legacy_fixture("insert.slider", json!({"link": "B1", "max": 100, "value": 10})).unwrap());
     // Relinked to a cell that holds another number, the control takes that number, and the reply
     // says so, as control.list does.
-    let r = s.execute("control.format", json!({"id": c, "link": "C5"})).unwrap();
+    let r = s.execute_legacy_fixture("control.format", json!({"id": c, "link": "C5"})).unwrap();
     assert_eq!(control(&s, c).value, 30);
     assert_eq!(r["value"], json!(30), "{r}");
     assert_eq!(r["link"], json!("$C$5"), "{r}");
     // A given value is written to the new link and replied as given.
-    let r = s.execute("control.format", json!({"id": c, "link": "D6", "value": 44})).unwrap();
+    let r = s.execute_legacy_fixture("control.format", json!({"id": c, "link": "D6", "value": 44})).unwrap();
     assert_eq!((r["value"].clone(), v(&s, "D6")), (json!(44), Value::Number(44.0)));
 }
 
 #[test]
 fn links_follow_inserted_rows() {
     let mut s = s();
-    let c = id(&s.execute("insert.slider", json!({"at": "E2", "link": "B3", "value": 40})).unwrap());
+    let c = id(&s.execute_legacy_fixture("insert.slider", json!({"at": "E2", "link": "B3", "value": 40})).unwrap());
     s.execute("selection.set", json!({"range": "1:1"})).unwrap();
     s.execute("home.insertRows", json!({})).unwrap();
     let ctl = control(&s, c);
     assert_eq!(ctl.link.as_deref(), Some("$B$4"));
     assert_eq!(ctl.anchor.cell.a1(), "E3");
     assert_eq!(v(&s, "B4"), Value::Number(40.0));
-    s.execute("control.setValue", json!({"id": c, "value": 41})).unwrap();
+    s.execute_legacy_fixture("control.setValue", json!({"id": c, "value": 41})).unwrap();
     assert_eq!(v(&s, "B4"), Value::Number(41.0));
 }
 
 #[test]
+#[ignore = "Legacy form-control action execution is intentionally unavailable"]
 fn format_and_assign() {
     let mut s = s();
-    let c = id(&s.execute("insert.slider", json!({"link": "B1", "max": 100, "value": 80})).unwrap());
-    let r = s.execute("control.format", json!({"id": c, "max": 50, "name": "Rate", "horizontal": false})).unwrap();
+    let c = id(&s.execute_legacy_fixture("insert.slider", json!({"link": "B1", "max": 100, "value": 80})).unwrap());
+    let r = s.execute_legacy_fixture("control.format", json!({"id": c, "max": 50, "name": "Rate", "horizontal": false})).unwrap();
     assert_eq!(
         (r["max"].clone(), r["value"].clone(), r["name"].clone(), r["horizontal"].clone()),
         (json!(50), json!(50), json!("Rate"), json!(false))
     );
     assert_eq!(v(&s, "B1"), Value::Number(50.0), "the new maximum pulls the linked value in");
-    assert!(err(s.execute("control.format", json!({"id": c, "min": 50}))).contains("greater than Minimum"));
+    assert!(err(s.execute_legacy_fixture("control.format", json!({"id": c, "min": 50}))).contains("greater than Minimum"));
     assert_eq!(control(&s, c).min, 0, "a refused change leaves the control as it was");
-    s.execute("control.format", json!({"id": c, "link": ""})).unwrap();
+    s.execute_legacy_fixture("control.format", json!({"id": c, "link": ""})).unwrap();
     assert_eq!(control(&s, c).link, None);
-    s.execute("control.format", json!({"id": c, "value": 25})).unwrap();
+    s.execute_legacy_fixture("control.format", json!({"id": c, "value": 25})).unwrap();
     assert_eq!(v(&s, "B1"), Value::Number(50.0), "without a link nothing is written");
     // Buttons: text and action.
     // A fixed input needs a macro that takes one.
-    s.execute("macro.save", json!({"name": "Fill", "steps": [{"command": "cell.set", "params": {"cell": "Input.cell(1,1)", "input": "x"}}], "inputs": [{"name": "Input", "kind": "range"}]})).unwrap();
-    let b = id(&s.execute("insert.button", json!({"text": "Go", "macro": "Fill", "input": "C2:D4", "output": "F2"})).unwrap());
+    s.execute_legacy_fixture("macro.save", json!({"name": "Fill", "steps": [{"command": "cell.set", "params": {"cell": "Input.cell(1,1)", "input": "x"}}], "inputs": [{"name": "Input", "kind": "range"}]})).unwrap();
+    let b = id(&s.execute_legacy_fixture("insert.button", json!({"text": "Go", "macro": "Fill", "input": "C2:D4", "output": "F2"})).unwrap());
     let action = control(&s, b).action;
     assert_eq!(action, Some(ControlAction::Macro { name: "Fill".into(), input: MacroInput::Fixed("C2:D4".into()), output: Some("F2".into()) }));
-    s.execute("control.assign", json!({"id": b, "command": "home.bold", "params": {"range": "A1"}})).unwrap();
+    s.execute_legacy_fixture("control.assign", json!({"id": b, "command": "home.bold", "params": {"range": "A1"}})).unwrap();
     assert!(matches!(control(&s, b).action, Some(ControlAction::Command { ref id, .. }) if id == "home.bold"));
-    assert!(err(s.execute("control.assign", json!({"id": b, "command": "file.saveAs"}))).contains("can't run file.saveAs"));
-    assert!(err(s.execute("control.assign", json!({"id": b, "command": "control.press", "params": {"id": b}}))).contains("can't run control.press"));
-    assert!(err(s.execute("control.assign", json!({"id": b, "command": "no.such"}))).contains("no command"));
-    assert!(err(s.execute("control.assign", json!({"id": b, "macro": "Fill", "input": "nonsense!!"}))).contains("`input`"));
-    assert!(err(s.execute("control.assign", json!({"id": b}))).contains("clear"));
-    assert!(err(s.execute("control.assign", json!({"id": c, "macro": "Fill"}))).contains("only buttons"));
-    s.execute("control.assign", json!({"id": b, "clear": true})).unwrap();
+    assert!(err(s.execute_legacy_fixture("control.assign", json!({"id": b, "command": "file.saveAs"}))).contains("can't run file.saveAs"));
+    assert!(
+        err(s.execute_legacy_fixture("control.assign", json!({"id": b, "command": "control.press", "params": {"id": b}})))
+            .contains("can't run control.press")
+    );
+    assert!(err(s.execute_legacy_fixture("control.assign", json!({"id": b, "command": "no.such"}))).contains("no command"));
+    assert!(err(s.execute_legacy_fixture("control.assign", json!({"id": b, "macro": "Fill", "input": "nonsense!!"}))).contains("`input`"));
+    assert!(err(s.execute_legacy_fixture("control.assign", json!({"id": b}))).contains("clear"));
+    assert!(err(s.execute_legacy_fixture("control.assign", json!({"id": c, "macro": "Fill"}))).contains("only buttons"));
+    s.execute_legacy_fixture("control.assign", json!({"id": b, "clear": true})).unwrap();
     assert_eq!(control(&s, b).action, None);
     // Renaming the macro keeps the button pointing at it.
-    s.execute("control.assign", json!({"id": b, "macro": "fill"})).unwrap();
+    s.execute_legacy_fixture("control.assign", json!({"id": b, "macro": "fill"})).unwrap();
     s.execute("macro.rename", json!({"name": "Fill", "to": "Fill Block"})).unwrap();
     assert!(matches!(control(&s, b).action, Some(ControlAction::Macro { ref name, .. }) if name == "Fill Block"));
     let list = s.execute("control.list", json!({})).unwrap();
@@ -189,14 +193,15 @@ fn format_and_assign() {
 }
 
 #[test]
+#[ignore = "Legacy form-control action execution is intentionally unavailable"]
 fn pressing_a_button_runs_its_macro_as_one_undo_step() {
     let mut s = s();
-    s.execute(
+    s.execute_legacy_fixture(
         "macro.save",
         json!({"name": "Mark", "inputs": [{"name": "Input", "kind": "range"}], "steps": [{"command": "cell.set", "params": {"cell": "Input.cell(1,1)", "input": "done"}}], "output": {"onConflict": "overwrite"}}),
     )
     .unwrap();
-    let b = id(&s.execute("insert.button", json!({"macro": "Mark"})).unwrap());
+    let b = id(&s.execute_legacy_fixture("insert.button", json!({"macro": "Mark"})).unwrap());
     s.execute("selection.set", json!({"range": "C3:D4"})).unwrap();
     let before = undo_len(&s);
     let r = s.execute("control.press", json!({"id": b})).unwrap();
@@ -206,22 +211,23 @@ fn pressing_a_button_runs_its_macro_as_one_undo_step() {
     s.execute("edit.undo", json!({})).unwrap();
     assert_eq!(v(&s, "C3"), Value::Empty);
     // A fixed input ignores the selection.
-    s.execute("control.assign", json!({"id": b, "macro": "Mark", "input": "F6:G7"})).unwrap();
+    s.execute_legacy_fixture("control.assign", json!({"id": b, "macro": "Mark", "input": "F6:G7"})).unwrap();
     s.execute("control.press", json!({"id": b})).unwrap();
     assert_eq!((v(&s, "F6"), v(&s, "C3")), (Value::text("done"), Value::Empty));
     // No action, a missing macro, not a button.
-    let empty = id(&s.execute("insert.button", json!({"text": "Nothing"})).unwrap());
+    let empty = id(&s.execute_legacy_fixture("insert.button", json!({"text": "Nothing"})).unwrap());
     assert!(err(s.execute("control.press", json!({"id": empty}))).contains("has no action"));
-    s.execute("control.assign", json!({"id": empty, "macro": "Gone"})).unwrap();
+    s.execute_legacy_fixture("control.assign", json!({"id": empty, "macro": "Gone"})).unwrap();
     assert!(err(s.execute("control.press", json!({"id": empty}))).contains("no macro called"));
-    let spin = id(&s.execute("insert.spinButton", json!({})).unwrap());
+    let spin = id(&s.execute_legacy_fixture("insert.spinButton", json!({})).unwrap());
     assert!(err(s.execute("control.press", json!({"id": spin}))).contains("only buttons"));
 }
 
 #[test]
+#[ignore = "Legacy form-control action execution is intentionally unavailable"]
 fn a_command_button_goes_through_the_policy_with_the_documents_trust() {
     let mut s = s();
-    let b = id(&s.execute("insert.button", json!({"command": "cell.set", "params": {"cell": "A1", "input": "7"}})).unwrap());
+    let b = id(&s.execute_legacy_fixture("insert.button", json!({"command": "cell.set", "params": {"cell": "A1", "input": "7"}})).unwrap());
     // A workbook made here runs it straight away, as one undo step.
     let before = undo_len(&s);
     s.execute("control.press", json!({"id": b})).unwrap();
@@ -242,7 +248,7 @@ fn a_command_button_goes_through_the_policy_with_the_documents_trust() {
     assert_eq!(v(&s, "A1"), Value::Number(7.0), "approved for the session");
     // A command that reads a file always asks.
     s.doc_mut().unwrap().trust = Trust::Local;
-    let f = id(&s.execute("insert.button", json!({"command": "data.fromTextCsv", "params": {"path": "/nonexistent/x.csv"}})).unwrap());
+    let f = id(&s.execute_legacy_fixture("insert.button", json!({"command": "data.fromTextCsv", "params": {"path": "/nonexistent/x.csv"}})).unwrap());
     assert!(matches!(s.execute("control.press", json!({"id": f})), Err(EngineError::Approve(q)) if q.contains("reads a file")));
     // A denied command that a file brought in never runs.
     let sh = std::sync::Arc::make_mut(&mut s.doc_mut().unwrap().wb).sheet_mut(0).unwrap();
@@ -251,12 +257,12 @@ fn a_command_button_goes_through_the_policy_with_the_documents_trust() {
     }
     assert!(err(s.execute("control.press", json!({"id": f, "approve": true}))).contains("can't run file.saveAs"));
     // A macro button in a file's workbook asks too (the runner's gate).
-    s.execute(
+    s.execute_legacy_fixture(
         "macro.save",
         json!({"name": "M", "steps": [{"command": "cell.set", "params": {"cell": "B1", "input": "1"}}], "output": {"onConflict": "overwrite"}}),
     )
     .unwrap();
-    let m = id(&s.execute("insert.button", json!({"macro": "M"})).unwrap());
+    let m = id(&s.execute_legacy_fixture("insert.button", json!({"macro": "M"})).unwrap());
     s.doc_mut().unwrap().trust = Trust::FromFile;
     assert!(matches!(s.execute("control.press", json!({"id": m})), Err(EngineError::Approve(_))));
     s.execute("control.press", json!({"id": m, "approve": true})).unwrap();
@@ -264,9 +270,12 @@ fn a_command_button_goes_through_the_policy_with_the_documents_trust() {
 }
 
 #[test]
+#[ignore = "Legacy form-control action execution is intentionally unavailable"]
 fn a_file_commands_approval_question_names_the_file() {
     let mut s = s();
-    let b = id(&s.execute("insert.button", json!({"command": "file.exportCsv", "params": {"path": "/tmp/reports/q3 totals.csv"}})).unwrap());
+    let b = id(&s
+        .execute_legacy_fixture("insert.button", json!({"command": "file.exportCsv", "params": {"path": "/tmp/reports/q3 totals.csv"}}))
+        .unwrap());
     match s.execute("control.press", json!({"id": b})) {
         Err(EngineError::Approve(q)) => assert!(q.contains("writes a file (/tmp/reports/q3 totals.csv)"), "{q}"),
         other => panic!("expected a question, got {other:?}"),
@@ -284,7 +293,7 @@ fn a_file_commands_approval_question_names_the_file() {
         other => panic!("expected a question, got {other:?}"),
     }
     // Without a path the question is unchanged.
-    let plain = id(&s.execute("insert.button", json!({"command": "cell.set", "params": {"cell": "A1", "input": "1"}})).unwrap());
+    let plain = id(&s.execute_legacy_fixture("insert.button", json!({"command": "cell.set", "params": {"cell": "A1", "input": "1"}})).unwrap());
     s.doc_mut().unwrap().trust = Trust::FromFile;
     match s.execute("control.press", json!({"id": plain})) {
         Err(EngineError::Approve(q)) => assert!(q.ends_with("came with a workbook you opened."), "{q}"),
@@ -295,16 +304,16 @@ fn a_file_commands_approval_question_names_the_file() {
 #[test]
 fn hostile_params_are_refused() {
     let mut s = s();
-    let c = id(&s.execute("insert.slider", json!({"width": 1e30, "height": -5, "at": "XFD1048576"})).unwrap());
+    let c = id(&s.execute_legacy_fixture("insert.slider", json!({"width": 1e30, "height": -5, "at": "XFD1048576"})).unwrap());
     let a = control(&s, c).anchor;
     assert_eq!((a.width, a.height), (10_000.0, 4.0));
     let long = "x".repeat(2_000);
-    assert!(s.execute("insert.button", json!({"text": long})).is_err());
-    assert!(s.execute("insert.button", json!({"text": 5})).is_err());
-    assert!(s.execute("insert.button", json!({"command": "cell.set", "params": [1]})).is_err());
-    assert!(s.execute("control.format", json!({"id": c, "link": 5})).is_err());
-    assert!(s.execute("control.format", json!({"id": c, "value": f64::MAX})).is_err());
-    assert!(s.execute("control.setValue", json!({"id": c, "value": f64::MIN})).is_ok());
+    assert!(s.execute_legacy_fixture("insert.button", json!({"text": long})).is_err());
+    assert!(s.execute_legacy_fixture("insert.button", json!({"text": 5})).is_err());
+    assert!(s.execute_legacy_fixture("insert.button", json!({"command": "cell.set", "params": [1]})).is_err());
+    assert!(s.execute_legacy_fixture("control.format", json!({"id": c, "link": 5})).is_err());
+    assert!(s.execute_legacy_fixture("control.format", json!({"id": c, "value": f64::MAX})).is_err());
+    assert!(s.execute_legacy_fixture("control.setValue", json!({"id": c, "value": f64::MIN})).is_ok());
     assert_eq!(control(&s, c).value, 0);
     // Snapping keeps the maximum reachable when the step doesn't divide the range.
     let odd = FormControl { kind: ControlKind::Spin, min: 0, max: 10, step: 3, ..Default::default() };
@@ -321,10 +330,10 @@ fn links_follow_inserts_deletes_renames_and_cut_moves() {
     let mut s = s();
     s.execute("home.insertSheet", json!({"name": "Data"})).unwrap();
     // A control on Data pointing back at Sheet1.
-    let back = id(&s.execute("insert.spinButton", json!({"at": "C3", "link": "Sheet1!$B$2"})).unwrap());
+    let back = id(&s.execute_legacy_fixture("insert.spinButton", json!({"at": "C3", "link": "Sheet1!$B$2"})).unwrap());
     s.execute("sheet.activate", json!({"sheet": 0})).unwrap();
-    let local = id(&s.execute("insert.slider", json!({"at": "E2", "link": "$B$2"})).unwrap());
-    let remote = id(&s.execute("insert.spinButton", json!({"at": "E6", "link": "Data!$A$1"})).unwrap());
+    let local = id(&s.execute_legacy_fixture("insert.slider", json!({"at": "E2", "link": "$B$2"})).unwrap());
+    let remote = id(&s.execute_legacy_fixture("insert.spinButton", json!({"at": "E6", "link": "Data!$A$1"})).unwrap());
 
     s.execute("home.insertRows", json!({"rows": "1:1"})).unwrap();
     s.execute("home.insertColumns", json!({"cols": "A:A"})).unwrap();
@@ -345,7 +354,7 @@ fn links_follow_inserts_deletes_renames_and_cut_moves() {
     s.execute("home.deleteSheet", json!({"sheet": 1})).unwrap();
     assert!(link(&s, 0, remote).contains("#REF!"), "{}", link(&s, 0, remote));
     // A link to a deleted cell writes nothing.
-    s.execute("control.setValue", json!({"id": local, "value": 5})).unwrap();
+    s.execute_legacy_fixture("control.setValue", json!({"id": local, "value": 5})).unwrap();
     for _ in 0..3 {
         s.execute("edit.undo", json!({})).unwrap();
     }
@@ -355,10 +364,10 @@ fn links_follow_inserts_deletes_renames_and_cut_moves() {
 #[test]
 fn the_object_commands_leave_a_locked_control_on_a_protected_sheet_alone() {
     let mut s = s();
-    let locked = id(&s.execute("insert.slider", json!({"at": "D2", "link": "B1"})).unwrap());
-    let other = id(&s.execute("insert.spinButton", json!({"at": "D8"})).unwrap());
-    let free = id(&s.execute("insert.button", json!({"at": "D12"})).unwrap());
-    s.execute("control.format", json!({"id": free, "locked": false})).unwrap();
+    let locked = id(&s.execute_legacy_fixture("insert.slider", json!({"at": "D2", "link": "B1"})).unwrap());
+    let other = id(&s.execute_legacy_fixture("insert.spinButton", json!({"at": "D8"})).unwrap());
+    let free = id(&s.execute_legacy_fixture("insert.button", json!({"at": "D12"})).unwrap());
+    s.execute_legacy_fixture("control.format", json!({"id": free, "locked": false})).unwrap();
     s.execute("review.protectSheet", json!({})).unwrap();
     let before = s.doc().unwrap().wb.clone();
     for (cmd, p) in [
@@ -380,11 +389,11 @@ fn the_object_commands_leave_a_locked_control_on_a_protected_sheet_alone() {
 #[test]
 fn a_locked_control_on_a_protected_sheet_cannot_be_changed() {
     let mut s = s();
-    let c = id(&s.execute("insert.slider", json!({"link": "B1"})).unwrap());
-    let b = id(&s.execute("insert.button", json!({})).unwrap());
+    let c = id(&s.execute_legacy_fixture("insert.slider", json!({"link": "B1"})).unwrap());
+    let b = id(&s.execute_legacy_fixture("insert.button", json!({})).unwrap());
     s.execute("review.protectSheet", json!({})).unwrap();
-    assert!(err(s.execute("control.format", json!({"id": c, "max": 50}))).contains("protected"));
-    assert!(err(s.execute("control.assign", json!({"id": b, "command": "home.bold"}))).contains("protected"));
+    assert!(err(s.execute_legacy_fixture("control.format", json!({"id": c, "max": 50}))).contains("protected"));
+    assert!(err(s.execute_legacy_fixture("control.assign", json!({"id": b, "command": "home.bold"}))).contains("protected"));
 }
 
 fn reopen(s: &mut Session) {
@@ -397,10 +406,11 @@ fn reopen(s: &mut Session) {
 fn a_kept_button_action_comes_back_only_on_the_same_button() {
     use crate::cmd::controls::{load_action_names, with_action_names};
     let mut s = s();
-    s.execute("macro.save", json!({"name": "Mark", "steps": [{"command": "cell.set", "params": {"cell": "Input.cell(1,1)", "input": "m"}}], "inputs": [{"name": "Input", "kind": "range"}]})).unwrap();
-    s.execute("insert.button", json!({"at": "D2", "text": "Run", "command": "cell.set", "params": {"cell": "A9", "input": "cmd"}})).unwrap();
-    s.execute("insert.button", json!({"at": "D6", "text": "Other"})).unwrap();
-    s.execute("insert.button", json!({"at": "D9", "text": "Fixed", "macro": "Mark", "input": "F1:G2"})).unwrap();
+    s.execute_legacy_fixture("macro.save", json!({"name": "Mark", "steps": [{"command": "cell.set", "params": {"cell": "Input.cell(1,1)", "input": "m"}}], "inputs": [{"name": "Input", "kind": "range"}]})).unwrap();
+    s.execute_legacy_fixture("insert.button", json!({"at": "D2", "text": "Run", "command": "cell.set", "params": {"cell": "A9", "input": "cmd"}}))
+        .unwrap();
+    s.execute_legacy_fixture("insert.button", json!({"at": "D6", "text": "Other"})).unwrap();
+    s.execute_legacy_fixture("insert.button", json!({"at": "D9", "text": "Fixed", "macro": "Mark", "input": "F1:G2"})).unwrap();
     let wb = (*s.doc().unwrap().wb).clone();
     let stored = with_action_names(&wb).unwrap().unwrap();
     let actions = |wb: &gridcraft_model::Workbook| wb.sheet(0).unwrap().controls.iter().map(|c| c.action.clone()).collect::<Vec<_>>();
@@ -454,7 +464,8 @@ fn a_kept_action_without_the_buttons_name_or_anchor_is_dropped() {
     use crate::cmd::controls::{ACTIONS_KEY, load_action_names, with_action_names};
     use crate::cmd::stash;
     let mut s = s();
-    s.execute("insert.button", json!({"at": "D2", "text": "Run", "command": "cell.set", "params": {"cell": "A9", "input": "cmd"}})).unwrap();
+    s.execute_legacy_fixture("insert.button", json!({"at": "D2", "text": "Run", "command": "cell.set", "params": {"cell": "A9", "input": "cmd"}}))
+        .unwrap();
     let stored = with_action_names(&s.doc().unwrap().wb).unwrap().unwrap();
     let items = stash::get_json(&stored, ACTIONS_KEY).unwrap();
     assert!(items[0]["name"].is_string() && items[0]["at"].is_string(), "the writer stores both keys: {items}");
@@ -492,20 +503,21 @@ fn a_kept_action_without_the_buttons_name_or_anchor_is_dropped() {
 fn a_fixed_input_for_a_macro_without_inputs_is_refused_when_assigned() {
     use crate::cmd::controls::{load_action_names, with_action_names};
     let mut s = s();
-    s.execute("macro.save", json!({"name": "Fill", "steps": [{"command": "cell.set", "params": {"cell": "A1", "input": "x"}}]})).unwrap();
-    s.execute("macro.save", json!({"name": "Mark", "steps": [{"command": "cell.set", "params": {"cell": "Input.cell(1,1)", "input": "m"}}], "inputs": [{"name": "Input", "kind": "range"}]})).unwrap();
+    s.execute_legacy_fixture("macro.save", json!({"name": "Fill", "steps": [{"command": "cell.set", "params": {"cell": "A1", "input": "x"}}]}))
+        .unwrap();
+    s.execute_legacy_fixture("macro.save", json!({"name": "Mark", "steps": [{"command": "cell.set", "params": {"cell": "Input.cell(1,1)", "input": "m"}}], "inputs": [{"name": "Input", "kind": "range"}]})).unwrap();
     let want = "macro 'Fill' takes no inputs";
-    assert!(err(s.execute("insert.button", json!({"at": "B2", "macro": "Fill", "input": "C2:D4"}))).contains(want));
+    assert!(err(s.execute_legacy_fixture("insert.button", json!({"at": "B2", "macro": "Fill", "input": "C2:D4"}))).contains(want));
     assert_eq!(s.doc().unwrap().wb.sheet(0).unwrap().controls.len(), 0, "no button was placed");
-    let b = id(&s.execute("insert.button", json!({"at": "B2", "macro": "Fill", "output": "F2"})).unwrap());
-    let e = err(s.execute("control.assign", json!({"id": b, "macro": "fill", "input": "C2:D4"})));
+    let b = id(&s.execute_legacy_fixture("insert.button", json!({"at": "B2", "macro": "Fill", "output": "F2"})).unwrap());
+    let e = err(s.execute_legacy_fixture("control.assign", json!({"id": b, "macro": "fill", "input": "C2:D4"})));
     assert!(e.contains(want), "any letter case: {e}");
     assert_eq!(control(&s, b).action, Some(ControlAction::Macro { name: "Fill".into(), input: MacroInput::Selection, output: Some("F2".into()) }));
-    s.execute("control.assign", json!({"id": b, "macro": "Mark", "input": "C2:D4"})).unwrap();
-    s.execute("control.assign", json!({"id": b, "macro": "Later", "input": "C2:D4"})).unwrap();
+    s.execute_legacy_fixture("control.assign", json!({"id": b, "macro": "Mark", "input": "C2:D4"})).unwrap();
+    s.execute_legacy_fixture("control.assign", json!({"id": b, "macro": "Later", "input": "C2:D4"})).unwrap();
     assert_eq!(control(&s, b).action, Some(ControlAction::Macro { name: "Later".into(), input: MacroInput::Fixed("C2:D4".into()), output: None }));
     // A file's stored fixed input for Fill (another version assigned it) comes back as the selection.
-    s.execute("control.assign", json!({"id": b, "macro": "Fill", "output": "F2"})).unwrap();
+    s.execute_legacy_fixture("control.assign", json!({"id": b, "macro": "Fill", "output": "F2"})).unwrap();
     let mut wb = (*s.doc().unwrap().wb).clone();
     wb.sheet_mut(0).unwrap().controls[0].action =
         Some(ControlAction::Macro { name: "Fill".into(), input: MacroInput::Fixed("C2:D4".into()), output: Some("F2".into()) });
@@ -561,8 +573,8 @@ const MARK: &str = "[0]!Mark";
 #[test]
 fn a_macro_assignment_removed_in_another_application_stays_removed() {
     let mut s = s();
-    s.execute("macro.save", json!({"name": "Mark", "steps": [{"command": "cell.set", "params": {"cell": "Input.cell(1,1)", "input": "m"}}], "inputs": [{"name": "Input", "kind": "range"}], "output": {"onConflict": "overwrite"}})).unwrap();
-    s.execute("insert.button", json!({"at": "D2", "text": "Run", "macro": "Mark", "input": "F1:G2", "output": "H1"})).unwrap();
+    s.execute_legacy_fixture("macro.save", json!({"name": "Mark", "steps": [{"command": "cell.set", "params": {"cell": "Input.cell(1,1)", "input": "m"}}], "inputs": [{"name": "Input", "kind": "range"}], "output": {"onConflict": "overwrite"}})).unwrap();
+    s.execute_legacy_fixture("insert.button", json!({"at": "D2", "text": "Run", "macro": "Mark", "input": "F1:G2", "output": "H1"})).unwrap();
     let before = s.execute("control.list", json!({})).unwrap()[0].clone();
     let full = ControlAction::Macro { name: "Mark".into(), input: MacroInput::Fixed("F1:G2".into()), output: Some("H1".into()) };
     assert_eq!(before["action"], serde_json::to_value(&full).unwrap());
@@ -595,8 +607,10 @@ fn a_macro_assignment_removed_in_another_application_stays_removed() {
 #[test]
 fn a_macro_assigned_in_another_application_replaces_a_stored_command() {
     let mut s = s();
-    s.execute("macro.save", json!({"name": "Mark", "steps": [{"command": "cell.set", "params": {"cell": "A1", "input": "m"}}]})).unwrap();
-    s.execute("insert.button", json!({"at": "D2", "text": "Run", "command": "cell.set", "params": {"cell": "A9", "input": "cmd"}})).unwrap();
+    s.execute_legacy_fixture("macro.save", json!({"name": "Mark", "steps": [{"command": "cell.set", "params": {"cell": "A1", "input": "m"}}]}))
+        .unwrap();
+    s.execute_legacy_fixture("insert.button", json!({"at": "D2", "text": "Run", "command": "cell.set", "params": {"cell": "A9", "input": "cmd"}}))
+        .unwrap();
     let bytes = saved_xlsx(&mut s);
     let (pr, data) = ("<controlPr", "<x:ClientData ObjectType=\"Button\">");
     let mut edited = Vec::new();
@@ -616,12 +630,16 @@ fn a_macro_assigned_in_another_application_replaces_a_stored_command() {
 #[test]
 fn every_kind_and_action_survives_xlsx() {
     let mut s = s();
-    s.execute("macro.save", json!({"name": "Mark", "steps": [{"command": "cell.set", "params": {"cell": "Input.cell(1,1)", "input": "m"}}], "inputs": [{"name": "Input", "kind": "range"}], "output": {"onConflict": "overwrite"}})).unwrap();
-    s.execute("insert.slider", json!({"at": "D2", "link": "B1", "min": 10, "max": 200, "step": 10, "page": 50, "value": 70})).unwrap();
-    s.execute("insert.spinButton", json!({"at": "D6", "link": "B2", "max": 9, "value": 4})).unwrap();
-    s.execute("insert.button", json!({"at": "D9", "text": "Plain", "macro": "Mark"})).unwrap();
-    s.execute("insert.button", json!({"at": "D11", "text": "Fixed", "macro": "Mark", "input": "F1:G2", "output": "H1"})).unwrap();
-    s.execute("insert.button", json!({"at": "D13", "text": "Command", "command": "cell.set", "params": {"cell": "A9", "input": "cmd"}})).unwrap();
+    s.execute_legacy_fixture("macro.save", json!({"name": "Mark", "steps": [{"command": "cell.set", "params": {"cell": "Input.cell(1,1)", "input": "m"}}], "inputs": [{"name": "Input", "kind": "range"}], "output": {"onConflict": "overwrite"}})).unwrap();
+    s.execute_legacy_fixture("insert.slider", json!({"at": "D2", "link": "B1", "min": 10, "max": 200, "step": 10, "page": 50, "value": 70})).unwrap();
+    s.execute_legacy_fixture("insert.spinButton", json!({"at": "D6", "link": "B2", "max": 9, "value": 4})).unwrap();
+    s.execute_legacy_fixture("insert.button", json!({"at": "D9", "text": "Plain", "macro": "Mark"})).unwrap();
+    s.execute_legacy_fixture("insert.button", json!({"at": "D11", "text": "Fixed", "macro": "Mark", "input": "F1:G2", "output": "H1"})).unwrap();
+    s.execute_legacy_fixture(
+        "insert.button",
+        json!({"at": "D13", "text": "Command", "command": "cell.set", "params": {"cell": "A9", "input": "cmd"}}),
+    )
+    .unwrap();
     s.execute("review.newNote", json!({"cell": "A1", "text": "a note"})).unwrap();
     let before: Vec<Json> = s
         .execute("control.list", json!({}))
@@ -656,12 +674,11 @@ fn every_kind_and_action_survives_xlsx() {
     }
     assert!(s.doc().unwrap().wb.names.iter().all(|n| !n.name.contains("control_actions")), "the hidden name is taken back out");
     assert_eq!(s.doc().unwrap().trust, Trust::FromFile);
-    // A workbook from a file: its command button asks before it runs.
+    // Imported actions are preserved but remain inert in Axiomorph.
     let cmd = after.iter().position(|c| c["text"] == json!("Command")).unwrap();
     let id = s.execute("control.list", json!({})).unwrap()[cmd]["id"].as_u64().unwrap();
-    assert!(matches!(s.execute("control.press", json!({"id": id})), Err(EngineError::Approve(_))));
-    s.execute("control.press", json!({"id": id, "approve": true})).unwrap();
-    assert_eq!(v(&s, "A9"), Value::text("cmd"));
+    assert!(matches!(s.execute("control.press", json!({"id": id, "approve": true})), Err(EngineError::UnknownCommand(_))));
+    assert_eq!(v(&s, "A9"), Value::Empty);
     // The linked cells still move the controls.
     s.execute("cell.set", json!({"cell": "B1", "input": "120"})).unwrap();
     assert_eq!(s.execute("control.list", json!({})).unwrap()[0]["value"], json!(120));
@@ -685,19 +702,20 @@ fn a_denied_command_is_refused_when_assigned_and_when_a_file_brings_it_in() {
         ("control.press", json!({"id": 1})),
     ];
     let mut s = s();
-    s.execute("macro.save", json!({"name": "Mark", "steps": [{"command": "cell.set", "params": {"cell": "A1", "input": "m"}}]})).unwrap();
+    s.execute_legacy_fixture("macro.save", json!({"name": "Mark", "steps": [{"command": "cell.set", "params": {"cell": "A1", "input": "m"}}]}))
+        .unwrap();
     // Neither Insert › Button nor Assign Action takes one.
-    let b = id(&s.execute("insert.button", json!({"at": "B2", "text": "Run"})).unwrap());
+    let b = id(&s.execute_legacy_fixture("insert.button", json!({"at": "B2", "text": "Run"})).unwrap());
     for (cmd, params) in &denied {
-        let want = format!("can't run {cmd}");
-        assert!(err(s.execute("insert.button", json!({"at": "B9", "command": cmd, "params": params}))).contains(&want), "{cmd}");
-        assert!(err(s.execute("control.assign", json!({"id": b, "command": cmd, "params": params}))).contains(&want), "{cmd}");
+        let want = if crate::cmd::office_command_removed(cmd) { format!("there is no command `{cmd}`") } else { format!("can't run {cmd}") };
+        assert!(err(s.execute_legacy_fixture("insert.button", json!({"at": "B9", "command": cmd, "params": params}))).contains(&want), "{cmd}");
+        assert!(err(s.execute_legacy_fixture("control.assign", json!({"id": b, "command": cmd, "params": params}))).contains(&want), "{cmd}");
         assert_eq!(control(&s, b).action, None, "{cmd}");
     }
     assert_eq!(s.doc().unwrap().wb.sheet(0).unwrap().controls.len(), 1, "no button was placed");
     // A file can still carry them: one button per command, given its action as a file would.
     for i in 1..denied.len() {
-        s.execute("insert.button", json!({"at": format!("B{}", 2 + 3 * i), "text": format!("Run {i}")})).unwrap();
+        s.execute_legacy_fixture("insert.button", json!({"at": format!("B{}", 2 + 3 * i), "text": format!("Run {i}")})).unwrap();
     }
     let sh = std::sync::Arc::make_mut(&mut s.doc_mut().unwrap().wb).sheet_mut(0).unwrap();
     for (c, (cmd, params)) in sh.controls.iter_mut().zip(&denied) {
@@ -711,7 +729,7 @@ fn a_denied_command_is_refused_when_assigned_and_when_a_file_brings_it_in() {
         assert_eq!(list[i]["action"], json!({"type": "command", "id": cmd, "params": params}), "{cmd}");
         let pressed = list[i]["id"].as_u64().unwrap();
         let before = undo_len(&s);
-        assert!(err(s.execute("control.press", json!({"id": pressed, "approve": true}))).contains(&format!("can't run {cmd}")), "{cmd}");
+        assert!(matches!(s.execute("control.press", json!({"id": pressed, "approve": true})), Err(EngineError::UnknownCommand(_))), "{cmd}");
         assert_eq!(undo_len(&s), before, "{cmd}: nothing ran");
     }
     assert!(!std::path::Path::new(&leak).exists());
@@ -727,13 +745,9 @@ fn a_button_command_that_would_open_a_dialog_or_a_page_is_refused_after_it_runs(
     use crate::UiRequest;
     use crate::cmd::controls::take_requests;
     let mut s = s();
-    let b = id(&s.execute("insert.button", json!({"at": "B2", "text": "Link", "command": "insert.link", "params": {}})).unwrap());
+    let b = id(&s.execute_legacy_fixture("insert.button", json!({"at": "B2", "text": "Link", "command": "insert.link", "params": {}})).unwrap());
     let before = undo_len(&s);
-    let name = control(&s, b).display_name();
-    assert_eq!(
-        err(s.execute("control.press", json!({"id": b}))),
-        format!("'{name}' would open the insertLink dialog; give its command the parameters it needs.")
-    );
+    assert!(matches!(s.execute("control.press", json!({"id": b})), Err(EngineError::UnknownCommand(_))));
     assert!(!s.ui_requests.iter().any(|r| matches!(r, UiRequest::Dialog(..))), "{:?}", s.ui_requests);
     assert_eq!(undo_len(&s), before, "nothing stays done");
     // The filter itself, with every kind of request a command can queue: the page is refused,
@@ -759,26 +773,29 @@ fn a_formula_in_the_linked_cell_survives_a_write_of_the_value_it_shows() {
         |s: &Session| s.doc().unwrap().wb.sheet(0).unwrap().cell(gridcraft_core::CellRef::parse("B1").unwrap()).is_some_and(|c| c.formula.is_some());
     assert!(formula(&s));
     // Inserting with the value the formula shows (10 * 2 = 20) writes nothing.
-    let c = id(&s.execute("insert.slider", json!({"at": "D2", "link": "B1", "value": 20})).unwrap());
+    let c = id(&s.execute_legacy_fixture("insert.slider", json!({"at": "D2", "link": "B1", "value": 20})).unwrap());
     assert!(formula(&s), "the formula stays");
     assert_eq!(v(&s, "B1"), Value::Number(20.0));
     // The dialog's OK: every number sent back, the value unchanged, a new name.
-    s.execute("control.format", json!({"id": c, "name": "Speed", "value": 20, "min": 0, "max": 100, "step": 1, "page": 10, "locked": false}))
-        .unwrap();
+    s.execute_legacy_fixture(
+        "control.format",
+        json!({"id": c, "name": "Speed", "value": 20, "min": 0, "max": 100, "step": 1, "page": 10, "locked": false}),
+    )
+    .unwrap();
     assert!(formula(&s), "a rename keeps the formula");
     // Editing A1 moves the control through the formula (15 * 2 = 30); OK with that value keeps it.
     s.execute("cell.set", json!({"cell": "A1", "input": "15"})).unwrap();
     assert_eq!(control(&s, c).value, 30);
-    s.execute("control.format", json!({"id": c, "value": 30, "min": 0, "max": 100, "step": 1})).unwrap();
+    s.execute_legacy_fixture("control.format", json!({"id": c, "value": 30, "min": 0, "max": 100, "step": 1})).unwrap();
     assert!(formula(&s));
     // On a protected sheet with B1 locked, the same OK is not refused.
     s.execute("review.protectSheet", json!({})).unwrap();
-    s.execute("control.format", json!({"id": c, "name": "Rate", "value": 30, "min": 0, "max": 100, "step": 1})).unwrap();
+    s.execute_legacy_fixture("control.format", json!({"id": c, "name": "Rate", "value": 30, "min": 0, "max": 100, "step": 1})).unwrap();
     assert_eq!(control(&s, c).name, "Rate");
     assert!(formula(&s));
     s.execute("review.unprotectSheet", json!({})).unwrap();
     // A changed value writes the constant over the formula.
-    s.execute("control.format", json!({"id": c, "value": 40, "min": 0, "max": 100, "step": 1})).unwrap();
+    s.execute_legacy_fixture("control.format", json!({"id": c, "value": 40, "min": 0, "max": 100, "step": 1})).unwrap();
     assert!(!formula(&s), "the formula is replaced");
     assert_eq!(v(&s, "B1"), Value::Number(40.0));
 }
@@ -791,27 +808,27 @@ fn a_formula_in_the_linked_cell_survives_a_write_of_the_value_it_shows() {
 #[test]
 fn a_locked_linked_cell_on_a_protected_sheet_refuses_the_change_and_the_control_keeps_its_value() {
     let mut s = s();
-    let c = id(&s.execute("insert.slider", json!({"at": "D2", "link": "B1", "value": 40})).unwrap());
-    s.execute("control.format", json!({"id": c, "locked": false})).unwrap();
+    let c = id(&s.execute_legacy_fixture("insert.slider", json!({"at": "D2", "link": "B1", "value": 40})).unwrap());
+    s.execute_legacy_fixture("control.format", json!({"id": c, "locked": false})).unwrap();
     s.execute("review.protectSheet", json!({})).unwrap();
     let before = undo_len(&s);
-    assert!(err(s.execute("control.setValue", json!({"id": c, "value": 60}))).contains("protected"));
+    assert!(err(s.execute_legacy_fixture("control.setValue", json!({"id": c, "value": 60}))).contains("protected"));
     assert_eq!((control(&s, c).value, v(&s, "B1")), (40, Value::Number(40.0)), "nothing is half-applied");
     assert_eq!(undo_len(&s), before, "no undo step is left behind");
     // Format Control: a new maximum that would pull the value into the cell is refused whole.
-    assert!(err(s.execute("control.format", json!({"id": c, "max": 30}))).contains("protected"));
+    assert!(err(s.execute_legacy_fixture("control.format", json!({"id": c, "max": 30}))).contains("protected"));
     assert_eq!((control(&s, c).max, control(&s, c).value), (100, 40));
     // Inserting a control with a value for a locked cell is refused and leaves no control behind.
-    assert!(err(s.execute("insert.spinButton", json!({"at": "D8", "link": "B2", "value": 5}))).contains("protected"));
+    assert!(err(s.execute_legacy_fixture("insert.spinButton", json!({"at": "D8", "link": "B2", "value": 5}))).contains("protected"));
     assert_eq!(s.doc().unwrap().wb.sheet(0).unwrap().controls.len(), 1);
     // The value the cell already holds writes nothing, so nothing is refused.
-    s.execute("control.setValue", json!({"id": c, "value": 40})).unwrap();
+    s.execute_legacy_fixture("control.setValue", json!({"id": c, "value": 40})).unwrap();
     assert_eq!(undo_len(&s), before);
     // An unlocked linked cell takes the value on the protected sheet.
     s.execute("review.unprotectSheet", json!({})).unwrap();
     s.execute("home.lockCell", json!({"range": "B1", "on": false})).unwrap();
     s.execute("review.protectSheet", json!({})).unwrap();
-    s.execute("control.setValue", json!({"id": c, "value": 60})).unwrap();
+    s.execute_legacy_fixture("control.setValue", json!({"id": c, "value": 60})).unwrap();
     assert_eq!((control(&s, c).value, v(&s, "B1")), (60, Value::Number(60.0)));
 }
 
@@ -821,7 +838,7 @@ fn a_link_to_another_sheet_obeys_that_sheets_protection() {
     let mut s = s();
     s.execute("home.insertSheet", json!({"name": "Data"})).unwrap();
     s.execute("sheet.activate", json!({"sheet": "Sheet1"})).unwrap();
-    let c = id(&s.execute("insert.slider", json!({"at": "D2", "link": "Data!B1", "value": 10})).unwrap());
+    let c = id(&s.execute_legacy_fixture("insert.slider", json!({"at": "D2", "link": "Data!B1", "value": 10})).unwrap());
     assert_eq!(control(&s, c).link.as_deref(), Some("Data!$B$1"));
     let data = |s: &Session| {
         let wb = &s.doc().unwrap().wb;
@@ -830,18 +847,18 @@ fn a_link_to_another_sheet_obeys_that_sheets_protection() {
     assert_eq!(data(&s), Value::Number(10.0));
     s.execute("review.protectSheet", json!({"sheet": "Data"})).unwrap();
     let before = undo_len(&s);
-    assert!(err(s.execute("control.setValue", json!({"id": c, "value": 20}))).contains("protected"));
+    assert!(err(s.execute_legacy_fixture("control.setValue", json!({"id": c, "value": 20}))).contains("protected"));
     assert_eq!((control(&s, c).value, data(&s)), (10, Value::Number(10.0)));
     assert_eq!(undo_len(&s), before);
-    assert!(err(s.execute("insert.spinButton", json!({"at": "D8", "link": "Data!B2", "value": 5}))).contains("protected"));
+    assert!(err(s.execute_legacy_fixture("insert.spinButton", json!({"at": "D8", "link": "Data!B2", "value": 5}))).contains("protected"));
     assert_eq!(s.doc().unwrap().wb.sheet(0).unwrap().controls.len(), 1);
     // Protecting the control's own sheet instead leaves the write to the other sheet alone.
     s.execute("review.unprotectSheet", json!({"sheet": "Data"})).unwrap();
     s.execute("review.protectSheet", json!({})).unwrap();
-    s.execute("control.setValue", json!({"id": c, "value": 20})).unwrap();
+    s.execute_legacy_fixture("control.setValue", json!({"id": c, "value": 20})).unwrap();
     assert_eq!((control(&s, c).value, data(&s)), (20, Value::Number(20.0)));
     // A link to a sheet the workbook doesn't have is refused with a clear message.
     s.execute("review.unprotectSheet", json!({})).unwrap();
-    assert!(err(s.execute("control.format", json!({"id": c, "link": "Nowhere!B1"}))).contains("isn't a cell of this workbook"));
+    assert!(err(s.execute_legacy_fixture("control.format", json!({"id": c, "link": "Nowhere!B1"}))).contains("isn't a cell of this workbook"));
     assert_eq!(control(&s, c).link.as_deref(), Some("Data!$B$1"));
 }

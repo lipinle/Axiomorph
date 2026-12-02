@@ -3297,3 +3297,135 @@ fn computed_criterion_that_reenters_itself_is_not_met() {
     t.set("B60", "=DCOUNT($F$2:$G$7,\"age\",N46:N47)");
     assert_eq!(t.num("B60"), 0.0);
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+mod tensor_formula_tests {
+    use super::{CellError, T, Value};
+
+    #[test]
+    fn tensor_range_and_named_reference_recalculate() {
+        let mut t = T::new();
+        t.set("A1", "1");
+        t.set("A2", "2");
+        t.set("A3", "3");
+        t.set("A4", "4");
+        t.set("B1", "=TENSOR(A1:A4,\"2,2\")");
+        t.wb.names.push(gridcraft_model::DefinedName {
+            name: "InputTensor".into(),
+            scope: None,
+            formula: "Sheet1!$B$1".into(),
+            comment: String::new(),
+            hidden: false,
+        });
+        t.set("C1", "=TENSOR.GET(InputTensor,2,1)");
+        t.set("C2", "=TENSOR.SUM(InputTensor)");
+        assert_eq!(t.num("C1"), 3.);
+        assert_eq!(t.num("C2"), 10.);
+        t.set("A3", "9");
+        assert_eq!(t.num("C1"), 9.);
+        assert_eq!(t.num("C2"), 16.);
+    }
+
+    #[test]
+    fn tensor_formulas_compose_and_spill() {
+        let mut t = T::new();
+        t.set("A1", "=TENSOR.FULL(\"2,2\",3)");
+        t.set("B1", "=TENSOR.MATMUL(A1,A1)");
+        t.set("C1", "=TENSOR.ARRAY(B1)");
+        assert_eq!(t.num("C1"), 18.);
+        assert_eq!(t.num("D2"), 18.);
+        t.set("E1", "=TENSOR.SHAPE(B1)");
+        assert_eq!(t.get("E1"), Value::from("2,2"));
+        t.set("E2", "=TENSOR.RANK(B1)");
+        assert_eq!(t.num("E2"), 2.);
+        t.set("E3", "=TENSOR.GET(TENSOR.EINSUM(\"ij,ij->\",A1,A1))");
+        assert_eq!(t.num("E3"), 36.);
+    }
+
+    #[test]
+    fn tensor_decomposition_formulas_and_implicit_einsum() {
+        let mut t = T::new();
+        t.set("A1", "3");
+        t.set("A2", "0");
+        t.set("A3", "0");
+        t.set("A4", "4");
+        t.set("B1", "=TENSOR(A1:A4,\"2,2\")");
+        t.set("C1", "=TENSOR.NORM(B1)");
+        assert_eq!(t.num("C1"), 5.);
+        t.set("C2", "=TENSOR.GET(TENSOR.SVD(B1,\"S\"),1)");
+        assert!((t.num("C2") - 4.).abs() < 1e-9);
+        t.set("C3", "=TENSOR.MATRIXRANK(B1,0.000001)");
+        assert_eq!(t.num("C3"), 2.);
+        t.set("C4", "=TENSOR.RCOND(B1)");
+        assert!((t.num("C4") - 0.75).abs() < 1e-9);
+        t.set("C5", "=TENSOR.GET(TENSOR.EINSUM(\"ii\",B1))");
+        assert_eq!(t.num("C5"), 7.);
+        t.set("C6", "=TENSOR.QR(B1,\"X\")");
+        assert_eq!(t.get("C6"), Value::Error(CellError::Value));
+        t.set("C7", "=TENSOR.SHAPE(TENSOR.QR(B1,\"Q\"))");
+        assert_eq!(t.get("C7"), Value::from("2,2"));
+    }
+
+    #[test]
+    fn extended_tensor_math_formulas() {
+        let mut t = T::new();
+        t.set("A1", "=TENSOR.IDENTITY(3)");
+        t.set("B1", "=TENSOR.TRACE(A1)");
+        assert_eq!(t.num("B1"), 3.);
+        t.set("B2", "=TENSOR.GET(TENSOR.DIAGONAL(A1),2)");
+        assert_eq!(t.num("B2"), 1.);
+        t.set("B3", "=TENSOR.SHAPE(TENSOR.FLATTEN(A1))");
+        assert_eq!(t.get("B3"), Value::from("9"));
+        t.set("B4", "=TENSOR.MIN(A1)");
+        assert_eq!(t.num("B4"), 0.);
+        t.set("B5", "=TENSOR.GET(TENSOR.MAX(A1,1),2)");
+        assert_eq!(t.num("B5"), 1.);
+        t.set("B6", "=TENSOR.GET(TENSOR.SQUARE(TENSOR.ABS(-3)))");
+        assert_eq!(t.num("B6"), 9.);
+        t.set("B7", "=TENSOR.GET(TENSOR.CHOLESKY(A1),2,2)");
+        assert_eq!(t.num("B7"), 1.);
+        t.set("B8", "=TENSOR.GET(TENSOR.PINV(A1,0.000001),2,2)");
+        assert!((t.num("B8") - 1.).abs() < 1e-9);
+        t.set("B9", "=TENSOR.GET(TENSOR.LN(-1))");
+        assert_eq!(t.get("B9"), Value::Error(CellError::Num));
+        t.set("B10", "=TENSOR.GET(TENSOR.SIN(0))");
+        assert_eq!(t.num("B10"), 0.);
+    }
+
+    #[test]
+    fn tensor_errors_and_regular_formulas() {
+        let mut t = T::new();
+        t.set("A1", "=TENSOR.FULL(\"4096,4096\",1)");
+        assert_eq!(t.get("A1"), Value::Error(CellError::Num));
+        t.set("A2", "=TENSOR.DIV(TENSOR(1),0)");
+        assert_eq!(t.get("A2"), Value::Error(CellError::Div0));
+        t.set("A3", "=TENSOR.GET(TENSOR(1),1)");
+        assert_eq!(t.get("A3"), Value::Error(CellError::Ref));
+        t.set("A4", "=TENSOR.SUM(\"AXT1|2|oops\")");
+        assert_eq!(t.get("A4"), Value::Error(CellError::Value));
+        t.set("A5", "=SUM(1,2,3)");
+        assert_eq!(t.num("A5"), 6.);
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn large_tensor_cells_and_references() {
+    let mut t = T::new();
+    t.set("A1", "=TENSOR.FULL(\"100,100,10\",2)");
+    let v = t.get("A1");
+    let key = v.as_text().unwrap();
+    assert!(key.starts_with(gridcraft_core::TENSOR_REFERENCE_PREFIX));
+    assert_eq!(key.len(), 69);
+    assert_eq!(t.wb.tensors.get(key).unwrap().len(), 100_000);
+    t.set("B1", "=TENSOR.GET(A1,100,100,10)");
+    t.set("B2", "=TENSOR.SUM(A1)");
+    t.set("B3", "=TENSOR.ADD(A1,3)");
+    t.set("C1", "=TENSOR.GET(B3,1,1,1)");
+    assert_eq!(t.num("B1"), 2.);
+    assert_eq!(t.num("B2"), 200_000.);
+    assert_eq!(t.num("C1"), 5.);
+    t.set("A1", "=TENSOR.FULL(\"100,100,10\",4)");
+    assert_eq!(t.num("B2"), 400_000.);
+    assert_eq!(t.num("C1"), 7.);
+}

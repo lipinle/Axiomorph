@@ -1,3 +1,5 @@
+#![cfg(feature = "test-support")]
+
 //! Native ink remains editable after XLSX saves, including a save after an unrelated cell edit.
 
 use gridcraft_engine::Session;
@@ -56,10 +58,16 @@ fn assert_ink(actual: &Shape, expected: &Shape) {
 fn ink_geometry_and_style_survive_two_saves_and_a_cell_edit() {
     let mut session = workbook();
     session
-        .execute("draw.stroke", json!({"points": [[130.5, 45.25], [172.5, 86.25], [151.5, 112.25], [215.5, 59.25]], "color": "#A12BCD", "width": 3}))
+        .execute_legacy_fixture(
+            "draw.stroke",
+            json!({"points": [[130.5, 45.25], [172.5, 86.25], [151.5, 112.25], [215.5, 59.25]], "color": "#A12BCD", "width": 3}),
+        )
         .unwrap();
     session
-        .execute("draw.stroke", json!({"points": [[300, 180], [360, 180], [360, 230], [300, 230], [300, 180]], "color": "#16843B", "width": 7}))
+        .execute_legacy_fixture(
+            "draw.stroke",
+            json!({"points": [[300, 180], [360, 180], [360, 230], [300, 230], [300, 180]], "color": "#16843B", "width": 7}),
+        )
         .unwrap();
     let expected = shapes(&session).to_vec();
     assert_eq!(expected.len(), 2);
@@ -84,11 +92,11 @@ fn reopened_ink_can_still_be_converted_to_a_shape() {
         (vec![[100, 100], [140, 110], [220, 130]], ShapeKind::Line, "Line"),
     ] {
         let mut session = workbook();
-        session.execute("draw.stroke", json!({"points": points, "color": "#A12BCD", "width": 5})).unwrap();
+        session.execute_legacy_fixture("draw.stroke", json!({"points": points, "color": "#A12BCD", "width": 5})).unwrap();
         let original = shapes(&session)[0].clone();
         session = reopen(&mut session);
         let id = shapes(&session)[0].id;
-        let converted = session.execute("draw.inkToShape", json!({"id": id})).unwrap();
+        let converted = session.execute_legacy_fixture("draw.inkToShape", json!({"id": id})).unwrap();
         assert_eq!(converted["kind"], expected_name);
         let shape = &shapes(&session)[0];
         assert_eq!(shape.kind, expected_kind);
@@ -102,7 +110,7 @@ fn reopened_ink_can_still_be_converted_to_a_shape() {
 fn ordinary_shape_text_is_not_mistaken_for_ink_points() {
     let mut session = workbook();
     session
-        .execute(
+        .execute_legacy_fixture(
             "insert.shape",
             json!({"kind": "rectangle", "at": "D6", "width": 120, "height": 60, "fill": "#112233", "line": "#A12BCD", "text": "0.0,0.0;50.0,20.0"}),
         )
@@ -117,7 +125,7 @@ fn ordinary_shape_text_is_not_mistaken_for_ink_points() {
         assert_eq!(shape.fill, original.fill);
         assert_eq!(shape.line, original.line);
         assert_anchor(shape, &original);
-        assert!(session.execute("draw.inkToShape", json!({})).is_err());
+        assert!(session.execute_legacy_fixture("draw.inkToShape", json!({})).is_err());
     }
 }
 
@@ -125,7 +133,7 @@ fn ordinary_shape_text_is_not_mistaken_for_ink_points() {
 fn horizontal_vertical_and_signed_highlighter_strokes_survive_reopening() {
     for points in [vec![[25.1, 50.2], [140.3, 50.2]], vec![[40.2, 10.1], [40.2, 100.3]], vec![[-12.3, -4.2], [20.1, 10.2], [80.3, -1.4]]] {
         let mut session = workbook();
-        session.execute("draw.stroke", json!({"points": points, "color": "#16843B", "width": 12})).unwrap();
+        session.execute_legacy_fixture("draw.stroke", json!({"points": points, "color": "#16843B", "width": 12})).unwrap();
         let expected = shapes(&session)[0].clone();
         for _ in 0..2 {
             session = reopen(&mut session);

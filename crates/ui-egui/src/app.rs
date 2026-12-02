@@ -30,6 +30,12 @@ impl SheetApp {
     pub fn new(session: Session, services: Services) -> SheetApp {
         SheetApp {
             session,
+            #[cfg(not(target_arch = "wasm32"))]
+            background_calc: Default::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            background_edits_enabled: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            pending_background_edit: None,
             ui: UiState::default(),
             chrome: Chrome::default(),
             views: HashMap::new(),
@@ -112,8 +118,59 @@ impl SheetApp {
         theme::apply(ctx, dark);
     }
 
+    /// Native desktop hosts opt into transactional background cell entry. Embedders and
+    /// synchronous control-channel tests keep the original immediate entry contract.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn enable_background_edits(&mut self) {
+        self.background_edits_enabled = true;
+    }
+
     /// Per-frame logic (control channel, screenshots). Call before `ui`.
     pub fn logic(&mut self, ctx: &egui::Context) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            use gridcraft_engine::background::CalculationOutcome;
+            if let Some(outcome) = self.background_calc.poll(&mut self.session) {
+                if let Some((dr, dc)) = self.pending_background_edit.take() {
+                    if matches!(&outcome, CalculationOutcome::Published(_)) {
+                        self.editor = None;
+                        self.session.mode = gridcraft_engine::Mode::Ready;
+                        if dr != 0 || dc != 0 {
+                            self.move_after_enter(dr, dc);
+                        }
+                    } else {
+                        self.session.mode = gridcraft_engine::Mode::Edit;
+                        if let Some(editor) = &mut self.editor {
+                            editor.request_focus = true;
+                        }
+                    }
+                }
+                let message = match outcome {
+                    CalculationOutcome::Published(count) => {
+                        self.after_engine();
+                        format!("Calculated {count} cells")
+                    }
+                    CalculationOutcome::Cancelled => "Calculation cancelled".into(),
+                    CalculationOutcome::Stale => "Calculation discarded because the workbook changed or closed".into(),
+                    CalculationOutcome::Refused => "Workbook exceeds the background calculation input budget".into(),
+                    CalculationOutcome::Failed => "Background calculation failed".into(),
+                    CalculationOutcome::EditFailed(error) => {
+                        self.message = Some(("Axiomorph".into(), error));
+                        "Edit not applied".into()
+                    }
+                };
+                self.toast = Some((message, now_ms()));
+                ctx.request_repaint();
+            }
+            if self.background_calc.is_running() {
+                ctx.request_repaint_after(std::time::Duration::from_millis(25));
+            }
+            // A staged entry has not been committed. Do not admit control-channel edits,
+            // file operations or autosave while its draft is held.
+            if self.pending_background_edit.is_some() {
+                return;
+            }
+        }
         self.ensure_text_width(ctx);
         // A keytip control request lives one frame: the ribbon consumes it during `ui`, and
         // anything that never reached a control (collapsed ribbon, tab switch) is dropped. One
@@ -150,6 +207,20 @@ impl SheetApp {
         }
         // Files read asynchronously (web file picker, dropped files).
         self.poll_async_opens();
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.background_edits_enabled
+            && !self.background_calc.is_running()
+            && self.editor.is_none()
+            && self.text_box_editor.is_none()
+            && self.dialog.is_none()
+            && self.session.mode == gridcraft_engine::Mode::Ready
+        {
+            match self.background_calc.start_auto_refresh(&mut self.session) {
+                Ok(true) => ctx.request_repaint_after(std::time::Duration::from_millis(25)),
+                Ok(false) => {}
+                Err(error) => self.toast = Some((format!("Tensor auto refresh paused: {error}"), now_ms())),
+            }
+        }
         self.autosave(ctx);
         self.update_title(ctx);
         self.request_hidden_paint(ctx);
@@ -204,6 +275,21 @@ impl SheetApp {
             ctx.request_repaint();
             return;
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.pending_background_edit.is_some() {
+            egui::CentralPanel::default().show(ui, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.add_space(24.0);
+                    ui.spinner();
+                    ui.label(if self.background_calc.is_cancelling() { "Cancelling calculation…" } else { "Calculating cell edit…" });
+                    if ui.button("Cancel edit").clicked() || ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+                        self.background_calc.cancel();
+                    }
+                    ui.label("The original workbook and your typed entry are kept until the calculation finishes.");
+                });
+            });
+            return;
+        }
         let t0 = now_ms();
         // A script may have switched windows since the last frame.
         self.follow_active_window();
@@ -236,6 +322,22 @@ impl SheetApp {
             backstage::show(self, ui);
         } else {
             ribbon::show(self, ui);
+            #[cfg(not(target_arch = "wasm32"))]
+            if self.background_calc.is_running() {
+                egui::Panel::top("background_calculation").show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        if self.background_calc.is_cancelling() {
+                            ui.label("Cancelling calculation…");
+                        } else {
+                            ui.label("Calculating in background…");
+                            if ui.button("Cancel").clicked() {
+                                self.background_calc.cancel();
+                            }
+                        }
+                    });
+                });
+            }
             widgets::notice_bar(self, ui);
             // Python mode edits only in the formula bar: it shows while a Python edit is open,
             // also when the preference hides it.

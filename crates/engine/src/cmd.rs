@@ -159,6 +159,43 @@ macro_rules! cmd {
 }
 pub(crate) use cmd;
 
+/// Commands deliberately excluded from Axiomorph's scientific workflow. Keep model and
+/// serialization support for existing documents; this policy removes command registration,
+/// not workbook contents.
+pub fn office_command_removed(id: &str) -> bool {
+    id.starts_with("draw.")
+        || id.starts_with("wordArt.")
+        || (id.starts_with("macro.") && !matches!(id, "macro.list" | "macro.get"))
+        || matches!(
+            id,
+            "insert.wordArt"
+                | "insert.picture"
+                | "insert.shape"
+                | "insert.icons"
+                | "insert.button"
+                | "insert.slider"
+                | "insert.spinButton"
+                | "insert.checkbox"
+                | "control.format"
+                | "control.assign"
+                | "edit.flashFill"
+                | "data.flashFill"
+                | "review.spelling"
+                | "review.addToDictionary"
+                | "review.changeSpelling"
+                | "review.thesaurus"
+                | "view.macros"
+                | "automate.recordActions"
+                | "pageLayout.theme"
+                | "pageLayout.themeColors"
+                | "pageLayout.themeFonts"
+                | "pageLayout.themeEffects"
+                | "pageLayout.background"
+                | "control.press"
+                | "control.setValue"
+        )
+}
+
 pub fn command_specs() -> &'static [CommandSpec] {
     static SPECS: std::sync::OnceLock<Vec<CommandSpec>> = std::sync::OnceLock::new();
     SPECS.get_or_init(|| {
@@ -189,11 +226,59 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(analysis::specs());
         v.extend(print::specs());
         v.extend(quick_analysis::specs());
+        #[cfg(not(target_arch = "wasm32"))]
+        v.extend(crate::tensor_workspace::specs());
+        v.retain(|spec| !office_command_removed(spec.id));
         v
     })
 }
 
+/// Compatibility fixtures use the same model constructors without adding them to the live catalog.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn legacy_fixture_spec(id: &str) -> Option<&'static CommandSpec> {
+    if !matches!(
+        id,
+        "insert.picture"
+            | "insert.shape"
+            | "insert.checkbox"
+            | "insert.wordArt"
+            | "insert.slider"
+            | "insert.button"
+            | "insert.spinButton"
+            | "draw.stroke"
+            | "draw.inkToShape"
+            | "control.format"
+            | "control.assign"
+            | "control.setValue"
+            | "wordArt.set"
+            | "macro.save"
+            | "pageLayout.themeColors"
+            | "pageLayout.theme"
+    ) {
+        return None;
+    }
+    static FIXTURES: std::sync::OnceLock<Vec<CommandSpec>> = std::sync::OnceLock::new();
+    FIXTURES
+        .get_or_init(|| {
+            let mut v = insert::specs();
+            v.extend(controls::specs());
+            v.extend(draw::specs());
+            v.extend(wordart::specs());
+            v.extend(macros::specs());
+            v.extend(format::specs());
+            v.extend(sheet::specs());
+            v.extend(extra::specs());
+            v.extend(view::specs());
+            v
+        })
+        .iter()
+        .find(|spec| spec.id == id)
+}
+
 pub fn find_command(id: &str) -> Option<&'static CommandSpec> {
+    if office_command_removed(id) {
+        return None;
+    }
     if let Some(spec) = command_specs().iter().find(|c| c.id == id) {
         return Some(spec);
     }
@@ -444,7 +529,19 @@ pub(crate) fn commit<R>(d: &mut DocState, f: impl FnOnce(&mut Ctx) -> Result<R>)
     if let Some(t0) = t0 {
         eprintln!("commit: edit {:?}, {} changed", since(t0), changed.len());
     }
-    if structural || recalc_all {
+    if let Some(token) = &d.background_cancel {
+        let stopped = || token.load(std::sync::atomic::Ordering::Acquire);
+        let complete = if structural || recalc_all {
+            d.calc.recalc_all_bounded(&mut wb, &stopped)
+        } else if !changed.is_empty() {
+            d.calc.cells_changed_bounded(&mut wb, &changed, &stopped)
+        } else {
+            !stopped()
+        };
+        if !complete || stopped() {
+            return Err(EngineError::Other("Calculation cancelled or exceeded its retained-output budget".into()));
+        }
+    } else if structural || recalc_all {
         d.calc.recalc_all(&mut wb);
     } else if !changed.is_empty() {
         d.calc.cells_changed(&mut wb, &changed);
@@ -943,5 +1040,67 @@ mod merge_sweep_tests {
         assert_eq!(sweep.left(), 0);
         let mut sweep = MergeSweep::new(20);
         assert!(sweep.at(&sheet, 0).is_some() && sweep.at(&sheet, 1).is_some());
+    }
+}
+
+#[cfg(test)]
+mod scientific_scope_tests {
+    use super::*;
+
+    #[test]
+    fn removed_commands_are_not_registered() {
+        for id in [
+            "draw.pen",
+            "insert.wordArt",
+            "insert.picture",
+            "insert.shape",
+            "insert.icons",
+            "insert.button",
+            "edit.flashFill",
+            "review.spelling",
+            "macro.record",
+            "macro.run",
+            "pageLayout.theme",
+            "pageLayout.background",
+            "control.press",
+            "control.setValue",
+        ] {
+            assert!(office_command_removed(id), "{id}");
+            assert!(find_command(id).is_none(), "{id}");
+        }
+    }
+
+    #[test]
+    fn retired_commands_cannot_mutate_or_run_through_the_session() {
+        let mut s = Session::new();
+        s.new_workbook();
+        let before = s.doc().unwrap().wb.clone();
+        let journal_len = s.journal.len();
+        for id in [
+            "macro.save",
+            "macro.run",
+            "macro.check",
+            "macro.record",
+            "macro.debug",
+            "automate.recordActions",
+            "control.press",
+            "insert.picture",
+            "draw.stroke",
+            "data.flashFill",
+            "pageLayout.theme",
+            "pageLayout.themeColors",
+        ] {
+            assert!(matches!(s.execute(id, serde_json::json!({})), Err(EngineError::UnknownCommand(_))), "{id}");
+            assert!(std::sync::Arc::ptr_eq(&before, &s.doc().unwrap().wb), "{id}");
+            assert_eq!(s.journal.len(), journal_len, "{id}");
+        }
+    }
+
+    #[test]
+    fn scientific_commands_remain_available() {
+        for id in ["insert.chart", "insert.equation", "insert.table", "data.goalSeek", "edit.undo", "view.newWindow"] {
+            assert!(!office_command_removed(id), "{id}");
+            assert!(find_command(id).is_some(), "{id}");
+        }
     }
 }

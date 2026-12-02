@@ -707,6 +707,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Legacy macro recording is intentionally unavailable"]
     fn recording_toasts_follow_the_interface_language() {
         use crate::i18n::Language;
         use gridcraft_engine::Session;

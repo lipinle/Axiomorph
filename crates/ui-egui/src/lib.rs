@@ -13,7 +13,7 @@ pub const UPDATES_ENABLED: bool = false;
 /// prompt shows both, and an AppImage's menu entry gets the icon.
 #[cfg(not(target_arch = "wasm32"))]
 pub const UPDATE_APP: craft_update::app::App = craft_update::app::App {
-    icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.gridcraft.png")),
+    icon_png: Some(include_bytes!("../../../assets/app-icon/axiomorph.png")),
     accent: Some([0x1f, 0x9d, 0x55]),
     ..craft_update::suite::GRIDCRAFT
 };
@@ -71,7 +71,6 @@ mod updates_ui;
 mod viewports;
 pub mod widgets;
 mod window_ui;
-pub mod wordart;
 
 pub use window_ui::WindowUi;
 
@@ -247,6 +246,12 @@ pub struct Perf {
 
 pub struct SheetApp {
     pub session: Session,
+    #[cfg(not(target_arch = "wasm32"))]
+    background_calc: gridcraft_engine::background::BackgroundCalculation,
+    #[cfg(not(target_arch = "wasm32"))]
+    background_edits_enabled: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    pending_background_edit: Option<(i64, i64)>,
     pub ui: UiState,
     /// The window chrome to draw (see [`Chrome`]).
     pub chrome: Chrome,

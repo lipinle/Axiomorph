@@ -1,5 +1,7 @@
 # Excel open check
 
+> **Axiomorph note:** Inherited GridCraft reference only. Axiomorph preview acceptance covers Linux x86_64, not this packaging or deployment route.
+
 Saves workbooks with `gridcraft-cli` and opens each result in real Excel (COM), recording per file `PASS` or the
 exact failure. Windows with Excel only. See `check.ps1` for the options.
 

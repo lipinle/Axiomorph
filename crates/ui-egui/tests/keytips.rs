@@ -376,13 +376,11 @@ fn tab_letters_switch_to_their_ribbon_tabs() {
         key(&mut h, Key::F10); // disarm
         assert_eq!(h.state().keytips.prefix(), None);
     }
-    // A terminal tab unit with no deeper sequences finishes and clears.
-    key(&mut h, Key::F10); // re-arm
+    // The removed Draw tab must not be selected through its old access key.
+    key(&mut h, Key::F10);
     letter(&mut h, Key::J, false);
-    assert_eq!(h.state().keytips.prefix(), Some("J"), "J waits for its multi-letter unit");
     letter(&mut h, Key::I, false);
-    assert_eq!(h.state().ui.ribbon_tab, "Draw");
-    assert_eq!(h.state().keytips.prefix(), None, "terminal tab units finish cleanly");
+    assert_eq!(h.state().ui.ribbon_tab, "View");
 }
 
 #[test]
@@ -427,21 +425,21 @@ fn view_gridlines_sequence_runs_end_to_end() {
 }
 
 #[test]
-fn two_letter_unit_waits_after_first_letter_then_fires() {
+fn removed_draw_keytip_is_inert_after_first_letter() {
     let mut h = harness(blank());
     key(&mut h, Key::F10);
     letter(&mut h, Key::J, false);
-    // "J" is not a complete sequence, but "JI" starts with it: the matcher waits.
+    // J remains a contextual-command prefix, but JI is no longer registered.
     assert_eq!(h.state().keytips.prefix(), Some("J"));
     assert_eq!(h.state().ui.ribbon_tab, "Home");
     letter(&mut h, Key::I, false);
-    assert_eq!(h.state().ui.ribbon_tab, "Draw");
-    assert_eq!(h.state().keytips.prefix(), None);
+    assert_eq!(h.state().ui.ribbon_tab, "Home");
+    assert_eq!(h.state().keytips.prefix(), Some("J"));
     assert!(h.state().editor.is_none(), "unit letters must not begin a cell edit");
 }
 
 #[test]
-fn two_letter_unit_fires_when_pressed_in_one_frame() {
+fn removed_draw_keytip_is_inert_in_one_frame() {
     let mut h = harness(blank());
     key(&mut h, Key::F10);
     events(
@@ -455,7 +453,7 @@ fn two_letter_unit_fires_when_pressed_in_one_frame() {
             key_event(Key::I, false, Modifiers::NONE),
         ],
     );
-    assert_eq!(h.state().ui.ribbon_tab, "Draw");
+    assert_eq!(h.state().ui.ribbon_tab, "Home");
 }
 
 #[test]

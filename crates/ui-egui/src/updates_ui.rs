@@ -27,6 +27,9 @@ impl Default for Runtime {
 
 /// Ask for a check; the next frame's `tick` starts it. A manual one reports every outcome.
 pub(crate) fn start(app: &mut SheetApp, manual: bool) {
+    if !crate::UPDATES_ENABLED || !crate::channel::stable_services_allowed() {
+        return;
+    }
     if manual {
         app.updates_rt.manual = true;
     } else {
@@ -35,6 +38,9 @@ pub(crate) fn start(app: &mut SheetApp, manual: bool) {
 }
 
 pub(crate) fn tick(app: &mut SheetApp, ctx: &egui::Context) {
+    if !crate::UPDATES_ENABLED || !crate::channel::stable_services_allowed() {
+        return;
+    }
     let rt = &mut app.updates_rt;
     if std::mem::take(&mut rt.manual) {
         rt.updater.check_now();
@@ -46,7 +52,9 @@ pub(crate) fn tick(app: &mut SheetApp, ctx: &egui::Context) {
 
 /// Starts the helper of a ready update; it installs once the process has exited.
 pub(crate) fn start_pending_update(app: &mut SheetApp) {
-    app.updates_rt.updater.start_pending_update();
+    if crate::UPDATES_ENABLED && crate::channel::stable_services_allowed() {
+        app.updates_rt.updater.start_pending_update();
+    }
 }
 
 /// Whether the check result window shows: for every status but idle (a requested check, and the
@@ -60,6 +68,9 @@ fn result_window_shows(status: &Status, prompt_open: bool) -> bool {
 /// the last pass, drives the startup prompt, and keeps the result dialog open and current while the
 /// updater has something to report.
 pub(crate) fn show(app: &mut SheetApp, ctx: &egui::Context) {
+    if !crate::UPDATES_ENABLED || !crate::channel::stable_services_allowed() {
+        return;
+    }
     // The close for a ready update waits until no workbook holds unsaved work.
     let clean = !app.session.documents().iter().any(|d| d.is_dirty());
     // Answered before the dialog is kept open below, so a dismissed outcome does not open again at once.

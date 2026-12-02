@@ -368,6 +368,9 @@ pub(super) fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
                             }
                         }
                     }
+                    if !src_wb.tensors.is_empty() && !matches!(what, What::Comments | What::Formats | What::Validation | What::ColumnWidths) {
+                        cx.wb.tensors.import_referenced(&src_wb.tensors, &new).map_err(|e| EngineError::Other(e.to_string()))?;
+                    }
                     match what {
                         What::Comments => {
                             if let Some(cm) = src_sheet.comments.get(&sc).cloned() {

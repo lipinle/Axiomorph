@@ -121,6 +121,7 @@ fn thumb(h: &Harness, id: u32) -> Rect {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn dragging_the_slider_is_one_undo_step() {
     let (mut h, ids) = fixture();
     let start = thumb(&h, ids.slider).center();
@@ -149,6 +150,7 @@ fn dragging_the_slider_is_one_undo_step() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn the_track_pages_and_editing_the_cell_moves_the_thumb() {
     let (mut h, ids) = fixture();
     let r = rect(&h, ids.slider);
@@ -166,6 +168,7 @@ fn the_track_pages_and_editing_the_cell_moves_the_thumb() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn spin_arrows_step_and_repeat_while_held() {
     let (mut h, ids) = fixture();
     let r = rect(&h, ids.spin);
@@ -194,6 +197,7 @@ fn spin_arrows_step_and_repeat_while_held() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn the_keyboard_steps_the_control_last_worked() {
     let (mut h, ids) = fixture();
     let r = rect(&h, ids.spin);
@@ -227,6 +231,7 @@ fn the_keyboard_steps_the_control_last_worked() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn a_button_runs_its_macro_and_cmd_or_right_click_only_selects() {
     let (mut h, ids) = fixture();
     let r = rect(&h, ids.button);
@@ -267,6 +272,7 @@ fn a_button_runs_its_macro_and_cmd_or_right_click_only_selects() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn holding_enter_or_space_presses_a_focused_button_once() {
     let (mut h, ids) = fixture();
     let r = rect(&h, ids.button);
@@ -293,6 +299,7 @@ fn holding_enter_or_space_presses_a_focused_button_once() {
 /// moves the cursor, Enter moves it again instead of pressing the button a second time, and
 /// Space starts a cell edit.
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn a_button_gives_the_keyboard_back_when_the_grid_takes_a_key() {
     let (mut h, ids) = fixture();
     let r = rect(&h, ids.button);
@@ -327,6 +334,7 @@ fn a_button_gives_the_keyboard_back_when_the_grid_takes_a_key() {
 /// character: a cell edit starts with a space and the control's value is unchanged. The control
 /// keeps the keyboard, as the control last worked: after the edit, the arrows still step it.
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn space_starts_a_cell_edit_while_a_slider_or_spin_button_is_focused() {
     let (mut h, ids) = fixture();
     let spin = rect(&h, ids.spin);
@@ -353,6 +361,7 @@ fn space_starts_a_cell_edit_while_a_slider_or_spin_button_is_focused() {
 /// focused and nothing more: a checkbox cell toggles once and no edit starts (the typed space is
 /// dropped, as the toggle is what Space does there), and the control's value is unchanged.
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn space_on_a_checkbox_cell_toggles_it_once_while_a_slider_is_focused() {
     let (mut h, ids) = fixture();
     h.state_mut().run("insert.checkbox", json!({"range": "A20"})).unwrap();
@@ -375,6 +384,7 @@ fn space_on_a_checkbox_cell_toggles_it_once_while_a_slider_is_focused() {
 /// A right-click on a cell takes the keyboard from a button, like any other click on the grid:
 /// the Enter that follows does not press it again.
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn a_right_click_on_a_cell_takes_the_keyboard_from_a_button() {
     let (mut h, ids) = fixture();
     let r = rect(&h, ids.button);
@@ -394,6 +404,7 @@ fn a_right_click_on_a_cell_takes_the_keyboard_from_a_button() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn a_button_from_a_file_asks_before_it_runs() {
     use egui_kittest::kittest::Queryable as _;
     let (mut h, ids) = fixture();
@@ -440,6 +451,7 @@ fn answer(h: &mut Harness, label: &str) {
 /// An agent reassigns the button while its question is open: the answer was about the old file,
 /// so neither file is written, and the next press asks about the new one.
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn an_answer_does_not_run_an_action_reassigned_while_the_question_was_open() {
     let (mut h, ids) = fixture();
     let (a, b) = (scratch("a.csv"), scratch("b.csv"));
@@ -471,6 +483,7 @@ fn an_answer_does_not_run_an_action_reassigned_while_the_question_was_open() {
 /// Reassigning the same action (identical parameters) changes nothing the question asked about,
 /// so the answer still runs it.
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn an_answer_runs_when_the_action_is_reassigned_unchanged() {
     let (mut h, ids) = fixture();
     let a = scratch("same.csv");
@@ -485,6 +498,7 @@ fn an_answer_runs_when_the_action_is_reassigned_unchanged() {
 /// The button deleted, its workbook closed, or another workbook (with an identical button)
 /// active while the question is open: nothing runs.
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn an_answer_runs_nothing_when_the_button_or_its_workbook_is_gone() {
     let (mut h, ids) = fixture();
     let a = scratch("gone.csv");
@@ -520,6 +534,7 @@ fn an_answer_runs_nothing_when_the_button_or_its_workbook_is_gone() {
 /// The overwrite question is about the cells the macro would write: when the macro (or the
 /// selection it runs on) changes while it is open, Overwrite writes over nothing.
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn an_overwrite_answer_applies_only_to_the_output_it_asked_about() {
     let (mut h, ids) = fixture();
     let s = &mut h.state_mut().session;
@@ -565,6 +580,7 @@ fn an_overwrite_answer_applies_only_to_the_output_it_asked_about() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn on_a_right_to_left_sheet_a_control_works_where_it_is_drawn() {
     let (mut h, ids) = fixture();
     h.state_mut().run("view.rightToLeft", json!({"on": true})).unwrap();
@@ -617,6 +633,7 @@ fn cells_rect(h: &Harness) -> Rect {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn the_controls_group_places_by_click_or_drag() {
     use egui_kittest::kittest::Queryable as _;
     let mut h = insert_tab();
@@ -659,6 +676,7 @@ fn the_controls_group_places_by_click_or_drag() {
 }
 
 #[test]
+#[ignore = "Retired macro or form-control UI workflow is outside the scientific scope"]
 fn assign_action_and_format_control_dialogs() {
     use egui_kittest::kittest::Queryable as _;
     let (mut h, ids) = fixture();

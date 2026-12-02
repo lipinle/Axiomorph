@@ -229,6 +229,7 @@ fn go_to_special_counts_a_python_cell_as_a_formula_not_a_constant() {
 }
 
 #[test]
+#[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
 fn a_macro_counts_python_code_as_data_and_a_blocked_spill_as_no_write() {
     let mut s = s();
     // F2 shows 1, its cached value: a step that enters 1 there still replaces the code.

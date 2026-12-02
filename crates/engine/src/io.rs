@@ -322,6 +322,9 @@ fn read_plain(name: &str, bytes: &[u8], csv_as_text: bool) -> Result<(Workbook, 
     match kind {
         Some(FileKind::Json) => {
             let mut wb: Workbook = craft_gridcraft_format::read(bytes).map_err(|e| EngineError::Other(e.to_string()))?;
+            if !valid_tensor_link_metadata(&wb) || (wb.sheets.is_empty() && !wb.tensor_links.is_empty()) {
+                return Err(EngineError::Other("Invalid native tensor link metadata; workbook was not opened".into()));
+            }
             wb.styles.rebuild_index();
             if wb.sheets.is_empty() {
                 // The file's macros are read after this (`macros::load`), so they come along, and
@@ -510,8 +513,27 @@ pub fn save_bytes(wb: &Workbook, path: &str) -> Result<Vec<u8>> {
     save_bytes_as(wb, path, kind)
 }
 
+fn valid_tensor_link_metadata(wb: &Workbook) -> bool {
+    wb.valid_tensor_links()
+        && wb
+            .tensor_links
+            .iter()
+            .all(|r| r.snapshot.as_text().is_some_and(|key| wb.tensors.get(key).is_some() || gridcraft_functions::valid_tensor_payload(key)))
+}
+
 /// Encodes a workbook as `kind`, whatever `path`'s extension says.
 pub fn save_bytes_as(wb: &Workbook, path: &str, kind: FileKind) -> Result<Vec<u8>> {
+    if !valid_tensor_link_metadata(wb) {
+        return Err(EngineError::Other("Invalid native tensor link metadata; workbook was not saved".into()));
+    }
+    if !matches!(kind, FileKind::Json) && !wb.tensors.is_empty() {
+        return Err(EngineError::Other(
+            "This workbook contains native tensors. Save as native JSON; this format cannot preserve tensor objects.".into(),
+        ));
+    }
+    if !matches!(kind, FileKind::Json) && !wb.tensor_links.is_empty() {
+        return Err(EngineError::Other("Persistent tensor links require native JSON; this format cannot preserve them.".into()));
+    }
     let sheet = wb.active_sheet();
     match kind {
         // The extension picks the package kind; only the macro-enabled kinds (.xlsm, .xltm) carry
@@ -585,6 +607,9 @@ fn csv(wb: &Workbook, sh: &Sheet, delimiter: Option<u8>) -> Result<Vec<u8>> {
 /// times as ISO 8601, booleans `TRUE`/`FALSE`, errors as their text, text as stored. Save As CSV
 /// writes displayed text instead ([`save_bytes`]) and stays the default.
 pub fn csv_values_bytes(wb: &Workbook) -> Result<Vec<u8>> {
+    if !wb.tensors.is_empty() || !wb.tensor_links.is_empty() {
+        return Err(EngineError::Other("Export tensor values into a separate ordinary workbook first.".into()));
+    }
     let Some(sh) = wb.sheet(wb.active_sheet()) else { return Ok(Vec::new()) };
     gridcraft_xlsx::write_csv(sh, wb.csv_delimiter.unwrap_or(b','), |c| match sh.value(c) {
         gridcraft_core::Value::Number(n) if n.is_finite() => {
@@ -827,6 +852,9 @@ fn html_too_big() -> EngineError {
 /// A sheet as a standalone HTML table (Save as Web Page). A sheet with pictures gets the sheet's
 /// own column widths and row heights so each picture and chart (inline SVG) can sit at its anchor.
 pub fn to_html(wb: &Workbook, sheet: usize) -> Result<String> {
+    if !wb.tensors.is_empty() || !wb.tensor_links.is_empty() {
+        return Err(EngineError::Other("HTML cannot preserve native tensors.".into()));
+    }
     let Some(sh) = wb.sheet(sheet) else { return Ok(String::new()) };
     let fixed = !(sh.images.is_empty() && sh.charts.is_empty());
     let used = sh.used_range();
@@ -1018,25 +1046,54 @@ const MAX_READ_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn read_file(path: &str) -> Result<Vec<u8>> {
+    read_file_limited(path, MAX_READ_BYTES)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn read_file_limited(path: &str, maximum: u64) -> Result<Vec<u8>> {
     use std::io::Read;
     script_sandbox_check(path)?;
-    // Checked before opening: opening a FIFO nobody writes to blocks the calling (GUI) thread.
-    // shortcut: a FIFO swapped in between this check and the open still blocks; close that with
-    // O_NONBLOCK when the crate takes a libc dependency.
+    // Check before opening, and use O_NONBLOCK on Unix to close the FIFO replacement race.
+    // The descriptor is validated again before any reads.
     if !std::fs::metadata(path).map_err(|e| EngineError::Other(format!("{path}: {e}")))?.is_file() {
         return Err(EngineError::Other(format!("{path}: only regular files can be opened")));
     }
-    let f = std::fs::File::open(path).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(libc::O_NONBLOCK | libc::O_NOCTTY);
+    }
+    let f = opts.open(path).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
     // A symlink to an endless device reports length 0 but streams forever, so metadata
     // alone never bounds the read: require a real file and cap the bytes actually taken.
     if !f.metadata().map_err(|e| EngineError::Other(format!("{path}: {e}")))?.is_file() {
         return Err(EngineError::Other(format!("{path}: only regular files can be opened")));
     }
+    let declared = f.metadata().map_err(|e| EngineError::Other(format!("{path}: {e}")))?.len();
+    if declared > maximum {
+        let message = if maximum == MAX_READ_BYTES {
+            "files larger than 2 GB aren't supported".into()
+        } else {
+            format!("File exceeds the {maximum}-byte read limit")
+        };
+        return Err(EngineError::Other(message));
+    }
     let mut buf = Vec::new();
-    let mut limited = (&f).take(MAX_READ_BYTES + 1);
+    if maximum != MAX_READ_BYTES {
+        let reserve = usize::try_from(declared).map_err(|_| EngineError::Other("File size exceeds platform limits".into()))?;
+        buf.try_reserve_exact(reserve).map_err(|_| EngineError::Other("Not enough memory to read file".into()))?;
+    }
+    let mut limited = (&f).take(maximum.saturating_add(1));
     limited.read_to_end(&mut buf).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
-    if buf.len() as u64 > MAX_READ_BYTES {
-        return Err(EngineError::Other("files larger than 2 GB aren't supported".into()));
+    if buf.len() as u64 > maximum {
+        let message = if maximum == MAX_READ_BYTES {
+            "files larger than 2 GB aren't supported".into()
+        } else {
+            format!("File exceeds the {maximum}-byte read limit")
+        };
+        return Err(EngineError::Other(message));
     }
     Ok(buf)
 }
@@ -1045,6 +1102,24 @@ pub fn read_file(path: &str) -> Result<Vec<u8>> {
 pub fn read_file(path: &str) -> Result<Vec<u8>> {
     script_sandbox_check(path)?;
     Err(EngineError::Other(format!("{path}: no file system in the browser")))
+}
+
+/// Publish a new file only; never replace an existing destination.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn write_new_file(path: &str, bytes: &[u8]) -> Result<()> {
+    use std::io::Write;
+    script_sandbox_check(path)?;
+    let parent = std::path::Path::new(path).parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| std::path::Path::new("."));
+    let fail = |e: std::io::Error| EngineError::Other(format!("{path}: {e}"));
+    let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(fail)?;
+    tmp.write_all(bytes).map_err(fail)?;
+    tmp.as_file().sync_all().map_err(fail)?;
+    drop(tmp.persist_noclobber(path).map_err(|e| fail(e.error))?);
+    #[cfg(unix)]
+    if let Ok(dir) = std::fs::File::open(parent) {
+        let _ = dir.sync_all();
+    }
+    Ok(())
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -1075,10 +1150,7 @@ pub fn write_file(path: &str, bytes: &[u8]) -> Result<()> {
         use std::os::unix::fs::OpenOptionsExt;
         opts.mode(0o644);
     }
-    let mut f = opts.open(&tmp).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        EngineError::Other(format!("{path}: {e}"))
-    })?;
+    let mut f = opts.open(&tmp).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
     // The replacement belongs to the saving user's primary group: restore the old file's group and
     // then its mode. When the group can't be restored its access is dropped rather than handed to a
     // different group; failing to read that back is a failed save.

@@ -180,6 +180,7 @@ pub fn show(app: &mut SheetApp, ctx: &egui::Context) {
     let mut confirm = false;
     let width = match d.name.as_str() {
         "formatCells" => 560.0,
+        "tensorExplorer" | "tensorWorkspace" => 760.0_f32.min((ctx.content_rect().width() - 40.0).max(300.0)),
         "about" => 820.0,
         "insertFunction" | "commandSearch" | "nameManager" | "manageRules" | "newFormattingRule" | "journal" | "agents" | "equation" => 520.0,
         "macros" => 480.0,
@@ -225,6 +226,10 @@ pub fn show(app: &mut SheetApp, ctx: &egui::Context) {
                 "zoom" => zoom(ui, &mut d, &mut confirm, &mut open),
                 "sort" => sort(app, ui, &mut d, &mut confirm),
                 "nameManager" => name_manager(app, ui, &mut d, &mut open),
+                #[cfg(not(target_arch = "wasm32"))]
+                "tensorExplorer" => super::tensor::explorer(app, ui, &mut d, &mut open),
+                #[cfg(not(target_arch = "wasm32"))]
+                "tensorWorkspace" => super::tensor::workspace(app, ui, &mut d, &mut open),
                 "pasteName" => paste_name(app, ui, &mut d, &mut confirm, &mut open),
                 "manageRules" => manage_rules(app, ui),
                 "newFormattingRule" => super::cond_format_rules::new_formatting_rule(ui, &mut d, &mut confirm, &mut open),

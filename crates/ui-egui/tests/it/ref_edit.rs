@@ -1831,7 +1831,7 @@ fn while_picking_a_click_on_a_link_or_checkbox_picks_its_cell_only() {
         s.execute("cell.set", json!({"cell": cell, "input": "link"})).unwrap();
         s.execute("insert.link", json!({"cell": cell, "target": target})).unwrap();
     }
-    s.execute("insert.checkbox", json!({"range": "C6"})).unwrap();
+    s.execute_legacy_fixture("insert.checkbox", json!({"range": "C6"})).unwrap();
     let mut h = harness(s);
     open_goal_seek(&mut h);
     let boxes = dialog_boxes(&h);

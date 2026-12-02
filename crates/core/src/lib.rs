@@ -8,7 +8,9 @@ pub mod color;
 pub mod date;
 pub mod parse;
 pub mod region;
+pub mod tensor_buffer;
 pub mod value;
+pub use tensor_buffer::{MAX_TENSOR_ELEMENTS, MAX_TENSOR_RANK, TENSOR_REFERENCE_PREFIX, TensorBuffer};
 
 pub use addr::{
     CategoryLevels, CellRef, MAX_COLS, MAX_ROWS, RangeRef, category_levels, col_to_letters, letters_to_col, quote_sheet, sheet_needs_quotes,

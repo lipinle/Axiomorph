@@ -6,6 +6,8 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+#[cfg(not(target_arch = "wasm32"))]
+pub mod background;
 pub mod catalog;
 pub mod cf;
 pub mod chart_data;
@@ -26,6 +28,8 @@ pub mod record;
 pub mod sample;
 pub mod selection;
 pub mod tables;
+#[cfg(not(target_arch = "wasm32"))]
+mod tensor_workspace;
 pub mod windows;
 
 use std::sync::Arc;
@@ -189,6 +193,8 @@ pub enum Mode {
 pub struct DocState {
     pub wb: Arc<Workbook>,
     pub calc: Calc,
+    // Set only on a private native background-edit transaction.
+    background_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
     pub selection: Selection,
     pub undo: Vec<HistoryEntry>,
     pub redo: Vec<HistoryEntry>,
@@ -261,7 +267,7 @@ fn sheet_text_bytes(sheet: &gridcraft_model::Sheet) -> usize {
 }
 
 fn history_retained_bytes(older: &Workbook, newer: &Workbook) -> usize {
-    let mut bytes = std::mem::size_of::<Workbook>();
+    let mut bytes = std::mem::size_of::<Workbook>().saturating_add(older.tensor_link_metadata_bytes());
     for (index, sheet) in older.sheets.iter().enumerate() {
         // Moving or inserting sheets must not charge unchanged sheets at a new index.
         if newer.sheets.iter().any(|next| Arc::ptr_eq(sheet, next)) {
@@ -277,7 +283,7 @@ fn history_retained_bytes(older: &Workbook, newer: &Workbook) -> usize {
     if !older.macros.shares(&newer.macros) {
         bytes = bytes.saturating_add(older.macros.estimated_bytes());
     }
-    bytes
+    bytes.saturating_add(older.tensors.retained_payload_bytes_against(&newer.tensors))
 }
 
 fn push_history(history: &mut Vec<HistoryEntry>, label: String, wb: Arc<Workbook>, next: &Workbook, selection: Selection) {
@@ -357,6 +363,7 @@ impl DocState {
             saved: wb.clone(),
             wb,
             calc,
+            background_cancel: None,
             selection: sel,
             undo: vec![],
             redo: vec![],
@@ -504,6 +511,8 @@ pub type TextWidth = Arc<dyn Fn(&str, &model::Font, bool) -> f32 + Send + Sync>;
 #[derive(Default)]
 pub struct Session {
     docs: Vec<DocState>,
+    #[cfg(not(target_arch = "wasm32"))]
+    tensor_links: Vec<tensor_workspace::TensorLink>,
     /// Index in `docs` of the active window's workbook.
     active: usize,
     /// Windows on the open workbooks ([`windows`]); every workbook has at least one.
@@ -637,6 +646,8 @@ impl Session {
     pub fn close_document(&mut self, i: usize) {
         if i < self.docs.len() {
             let d = self.docs.remove(i);
+            #[cfg(not(target_arch = "wasm32"))]
+            self.tensor_links.retain(|link| link.target_doc != d.uid);
             self.groups.retain(|g| g.doc != d.uid);
             // A macro being debugged in this workbook ends with it; its group just went.
             if self.macro_debug.as_ref().is_some_and(|m| m.doc == d.uid) {
@@ -717,6 +728,20 @@ impl Session {
     /// Panics inside commands are caught and reported; the workbook is restored.
     pub fn execute(&mut self, id: &str, params: Json) -> Result<Json> {
         let spec = find_command(id).ok_or_else(|| EngineError::UnknownCommand(id.to_string()))?;
+        self.execute_spec(spec, params)
+    }
+
+    /// Build an imported-document fixture without registering retired commands in the product.
+    /// Only available in unit tests or the explicit test-support build; never runs macros or buttons.
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn execute_legacy_fixture(&mut self, id: &str, params: Json) -> Result<Json> {
+        let spec = cmd::legacy_fixture_spec(id).ok_or_else(|| EngineError::UnknownCommand(id.to_string()))?;
+        self.execute_spec(spec, params)
+    }
+
+    fn execute_spec(&mut self, spec: &CommandSpec, params: Json) -> Result<Json> {
+        let id = spec.id;
         if let Err(why) = (spec.enabled)(self) {
             return Err(EngineError::Disabled(id.to_string(), why));
         }
@@ -862,6 +887,27 @@ impl Session {
             if self.journal_paused == 0 {
                 self.push_journal(id, cmd::journal_params(&params));
                 recent::note(&mut self.prefs.recent_functions, id, &params);
+            }
+        }
+        if result.is_ok()
+            && self.depth == 0
+            && (spec.undoable || id == "formulas.calculateNow" || id == "formulas.calculateSheet")
+            && let Some((uid, old, _)) = &before
+            && !self.in_group(*uid)
+            && self.group_epoch == group_epoch
+        {
+            #[cfg(not(target_arch = "wasm32"))]
+            let pins = self.tensor_links.iter().filter(|link| link.target_doc == *uid).filter_map(|link| link.snapshot_key()).collect::<Vec<_>>();
+            #[cfg(target_arch = "wasm32")]
+            let pins: Vec<&str> = Vec::new();
+            if let Some(d) = self.docs.iter_mut().find(|d| d.uid == *uid)
+                && d.background_cancel.is_none()
+                && !Arc::ptr_eq(&d.wb, old)
+                && let Some(roots) = d.wb.tensor_gc_roots(&pins)
+            {
+                // A complete root scan ran after the calculation pass. All other snapshots
+                // (undo, redo, saved, clipboard) keep independent indexes and Arc payloads.
+                let _ = Arc::make_mut(&mut d.wb).tensors.retain_reachable(&roots);
             }
         }
         // Inside an undo group the group owns the step. A command that ended a group open before

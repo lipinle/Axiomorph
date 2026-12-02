@@ -17,6 +17,13 @@ impl SheetApp {
     }
 
     pub(super) fn run_command(&mut self, id: &str, params: Json) -> Result<Json, String> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.pending_background_edit.is_some() {
+            return Err("An edit is calculating; finish or cancel it first".into());
+        }
+        if gridcraft_engine::cmd::office_command_removed(id) {
+            return Err(format!("Command removed from Axiomorph: {id}"));
+        }
         let switches_window = id.starts_with("window.")
             || matches!(id, "view.newWindow" | "view.hideWindow" | "view.unhideWindow")
             || (id == "view.switchWindows" && ["window", "doc"].iter().any(|k| params.get(*k).is_some_and(|d| !d.is_null())));
@@ -118,6 +125,22 @@ impl SheetApp {
     }
 
     pub fn run_or_alert(&mut self, id: &str, params: Json) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.background_edits_enabled && matches!(id, "formulas.calculateNow" | "formulas.calculateSheet") {
+            // Repeating F9 also cancels a job, even if the status UI is not visible.
+            if self.background_calc.is_running() {
+                self.background_calc.cancel();
+                return;
+            }
+            if let Err(error) = self.settle_drafts() {
+                return self.alert(error);
+            }
+            let command = if id == "formulas.calculateNow" { "formulas.calculateNow" } else { "formulas.calculateSheet" };
+            if let Err(error) = self.background_calc.start(&self.session, command) {
+                self.alert(error);
+            }
+            return;
+        }
         // A menu/shortcut opens the settings first; the Print page's button submits explicitly.
         if id == "file.print" {
             if self.services.print_native.is_some() {
@@ -422,6 +445,10 @@ impl SheetApp {
     }
 
     pub fn open_dialog(&mut self, name: &str, params: Json) {
+        if matches!(name, "spelling" | "thesaurus" | "macroEditor" | "macros" | "recordMacro" | "insertPicture") {
+            self.message = Some(("Axiomorph".into(), "This office feature is not available in Axiomorph.".into()));
+            return;
+        }
         if let Err(e) = self.commit_text_box_edit() {
             self.message = Some(("Text Box".into(), clean_error(&e)));
             return;

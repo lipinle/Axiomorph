@@ -1,5 +1,7 @@
 # gridcraft-cli
 
+> **Axiomorph note:** Internal executable name is intentionally retained. This is an inherited command reference; removed office commands and platform installation claims are not supported preview features.
+
 Headless GridCraft: inspect, convert, evaluate, script and serve MCP without a window. Errors go to stderr with a
 non-zero exit code.
 

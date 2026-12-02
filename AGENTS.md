@@ -87,13 +87,10 @@ Paths and conventions:
 
 ## Axiomorph development cadence (maintainer policy)
 
+The preceding Craft standards are retained upstream engineering references, not authorization to act in upstream repositories. For this independent fork, the maintainer's Axiomorph policies and explicit task scope take precedence. Active development is on `automation/axiomorph-24h`; `main` contains maintainer-approved integration checkpoints. Do not merge external PRs or publish a release without explicit authorization.
+
 - Accumulate independent functional changes on the development branch. Do not dispatch GitHub Actions after every edit or commit.
 - Prefer local focused checks when a build environment is available. Keep correctness, security, numerical accuracy, and data preservation non-negotiable.
-- Run the manual Axiomorph Batch Validation workflow once after a substantial batch, using the selected development branch. Collect all actionable failures before preparing a consolidated fix batch.
-- Every Batch Validation run MUST include `cargo fmt --all -- --check` and `cargo clippy --locked --all-targets -- -D warnings` in addition to build and regression tests. These checks are mandatory, not optional release-only gates; collect their failures in the same batch. Defer nonessential cosmetic refactors to the consolidated fix batch. Never call unchecked code verified.
+- Run Axiomorph Batch Validation once after a substantial batch using the selected development branch and explicit check selection. Retry only affected shards; documentation-only commits do not request validation. Collect all actionable failures before preparing a consolidated fix batch.
+- Every full Batch Validation run MUST include `cargo fmt --all -- --check` and `cargo clippy --locked --all-targets -- -D warnings` in addition to build and regression tests. These checks are mandatory, not optional release-only gates; collect their failures in the same batch. Defer nonessential cosmetic refactors to the consolidated fix batch. Never call unchecked code verified.
 - Do not merge or distribute unverified builds. Avoid upstream release workflows and unnecessary platform jobs during Linux-first development.
-
-
-## Axiomorph branch policy
-
-This branch is an older source baseline. The active implementation is on `automation/axiomorph-24h`; its README and ROADMAP define current scope. The inherited Craft standards are retained engineering references, not authorization to operate in upstream repositories. Do not merge external PRs, trigger upstream publishing, or publish tags/releases without maintainer approval. Documentation-only updates need no batch validation.

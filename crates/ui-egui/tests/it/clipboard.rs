@@ -490,22 +490,15 @@ fn pictures(h: &Harness) -> Vec<(String, f32, f32, String)> {
 }
 
 #[test]
-fn cmd_v_with_a_picture_on_the_clipboard_inserts_it_at_the_active_cell() {
+fn cmd_v_with_a_picture_does_not_insert_a_retired_picture_object() {
     // A screenshot or a browser image: the clipboard has pixels and no text (#699, #3018, #3182).
     let mut h = harness(Services::default());
     h.state_mut().run("selection.set", json!({"cell": "C5"})).unwrap();
     let image = egui::ColorImage::new([4, 3], vec![egui::Color32::from_rgb(200, 30, 30); 12]);
     h.input_mut().events.push(Event::PasteImage(std::sync::Arc::new(image)));
     h.run_steps(2);
-    assert!(h.state().message.is_none(), "{:?}", h.state().message);
-    assert_eq!(pictures(&h), vec![("C5".to_string(), 4.0, 3.0, "image/png".to_string())]);
-    let sh = h.state().session.active().unwrap().wb.active().unwrap();
-    let png = image::load_from_memory(&sh.images[0].data).unwrap().to_rgba8();
-    assert_eq!(png.get_pixel(3, 2).0, [200, 30, 30, 255], "the pixels survive the PNG round trip");
-
-    // One undo step removes it.
-    h.state_mut().run("edit.undo", json!({})).unwrap();
     assert!(pictures(&h).is_empty());
+    assert!(h.state().session.active().unwrap().wb.active().unwrap().images.is_empty());
 }
 
 #[test]
@@ -534,7 +527,7 @@ fn a_malformed_clipboard_picture_is_refused_without_inserting() {
 }
 
 #[test]
-fn ribbon_paste_pastes_a_clipboard_picture_when_there_is_no_text() {
+fn ribbon_paste_does_not_insert_a_retired_picture_object() {
     let reads = Rc::new(RefCell::new(0));
     let count = reads.clone();
     let (_, mut services) = system_clipboard("");
@@ -546,7 +539,7 @@ fn ribbon_paste_pastes_a_clipboard_picture_when_there_is_no_text() {
     h.state_mut().run("selection.set", json!({"cell": "B7"})).unwrap();
     click_paste(&mut h);
     assert_eq!(*reads.borrow(), 1);
-    assert_eq!(pictures(&h), vec![("B7".to_string(), 5.0, 2.0, "image/png".to_string())]);
+    assert!(pictures(&h).is_empty());
 }
 
 #[test]

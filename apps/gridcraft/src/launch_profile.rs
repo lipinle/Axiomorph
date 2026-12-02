@@ -1,6 +1,6 @@
 //! Nightly-v1 bootstrap backed by `craft-nightly`, selected before logging, updates, fonts or saved
 //! state. Direct launches of a nightly build self-isolate into
-//! `craft_nightly::canonical_profile_root("gridcraft")`, while ArtCraft Launcher may still pass
+//! `craft_nightly::canonical_profile_root("axiomorph")`, while ArtCraft Launcher may still pass
 //! `--launch-profile nightly-v1 --profile-root <absolute> -- <files...>`. Stable launches keep
 //! their original arguments and directory policy.
 
@@ -44,7 +44,7 @@ mod tests {
     }
 
     fn absolute() -> &'static str {
-        if cfg!(windows) { r"C:\NightlyData\profiles\gridcraft" } else { "/nightly-data/profiles/gridcraft" }
+        if cfg!(windows) { r"C:\NightlyData\profiles\axiomorph" } else { "/nightly-data/profiles/axiomorph" }
     }
 
     fn nightly() -> Vec<OsString> {
@@ -64,7 +64,7 @@ mod tests {
     #[test]
     fn direct_nightly_launch_self_isolates_into_canonical_root_and_preserves_args() {
         let spec = profile_root::app_spec();
-        let expected_root = canonical_profile_root("gridcraft").expect("canonical root");
+        let expected_root = canonical_profile_root("axiomorph").expect("canonical root");
         let argv = args(&["sales.xlsx", "--sample", "budget"]);
         let launch = parse_startup(BuildFlavor::NightlyV1, &spec, argv.iter().cloned(), &StartupOptions::default()).unwrap();
         assert_eq!(launch.profile, Profile::NightlyV1(expected_root));

@@ -1,0 +1,379 @@
+//! Bounded NumPy NPY interchange. No file-system access or Python evaluation.
+//! Supports v1/v2/v3 headers, C-order finite float64 and scalar tensors.
+use crate::{Result, Tensor, TensorError, shape};
+
+const MAGIC: &[u8] = b"\x93NUMPY";
+const MAX_HEADER: usize = 16 * 1024;
+
+fn invalid() -> TensorError {
+    TensorError::Shape("invalid or unsupported NPY format".into())
+}
+
+// Parse the restricted Python-literal dictionary, never execute it.
+fn quoted(s: &str) -> Result<(&str, &str)> {
+    let quote = *s.as_bytes().first().ok_or_else(invalid)?;
+    if !matches!(quote, b'\'' | b'"') {
+        return Err(invalid());
+    }
+    let end = s.as_bytes()[1..].iter().position(|&b| b == quote).ok_or_else(invalid)? + 1;
+    Ok((&s[1..end], &s[end + 1..]))
+}
+
+fn header_fields(mut s: &str) -> Result<(bool, Vec<usize>)> {
+    s = s.trim().strip_prefix('{').ok_or_else(invalid)?;
+    let mut little = None;
+    let mut order = None;
+    let mut dims = None;
+    loop {
+        s = s.trim_start();
+        if let Some(tail) = s.strip_prefix('}') {
+            if !tail.trim().is_empty() {
+                return Err(invalid());
+            }
+            break;
+        }
+        let (key, rest) = quoted(s)?;
+        s = rest.trim_start().strip_prefix(':').ok_or_else(invalid)?.trim_start();
+        match key {
+            "descr" if little.is_none() => {
+                let (dtype, rest) = quoted(s)?;
+                little = Some(match dtype {
+                    "<f8" => true,
+                    ">f8" => false,
+                    _ => return Err(TensorError::Shape("NPY dtype must be little- or big-endian Float64; convert explicitly in NumPy".into())),
+                });
+                s = rest;
+            }
+            "fortran_order" if order.is_none() => {
+                s = s.strip_prefix("False").ok_or_else(|| TensorError::Shape("NPY requires C-order data; Fortran order is unsupported".into()))?;
+                order = Some(());
+            }
+            "shape" if dims.is_none() => {
+                let rest = s.strip_prefix('(').ok_or_else(invalid)?;
+                let (tuple, rest) = rest.split_once(')').ok_or_else(invalid)?;
+                let mut axes = Vec::new();
+                let tuple = tuple.trim();
+                if !tuple.is_empty() {
+                    let body = tuple.strip_suffix(',').unwrap_or(tuple);
+                    for field in body.split(',') {
+                        if axes.len() == crate::MAX_RANK {
+                            return Err(TensorError::Budget);
+                        }
+                        let field = field.trim();
+                        if field.is_empty() || !field.bytes().all(|b| b.is_ascii_digit()) {
+                            return Err(invalid());
+                        }
+                        axes.push(field.parse::<usize>().map_err(|_| invalid())?);
+                    }
+                    if axes.len() == 1 && !tuple.ends_with(',') {
+                        return Err(invalid());
+                    }
+                }
+                dims = Some(axes);
+                s = rest;
+            }
+            _ => return Err(invalid()),
+        }
+        s = s.trim_start();
+        if let Some(rest) = s.strip_prefix(',') {
+            s = rest;
+        } else if !s.starts_with('}') {
+            return Err(invalid());
+        }
+    }
+    order.ok_or_else(invalid)?;
+    Ok((little.ok_or_else(invalid)?, dims.ok_or_else(invalid)?))
+}
+
+/// Parse a complete NPY object. Reject trailing data, object dtypes, unsupported
+/// order, oversized tensors, malformed headers and non-finite values.
+pub fn decode_npy(bytes: &[u8]) -> Result<Tensor> {
+    decode_npy_limited(bytes, crate::MAX_ELEMENTS)
+}
+
+fn decode_npy_limited(bytes: &[u8], remaining: usize) -> Result<Tensor> {
+    if !bytes.starts_with(MAGIC) {
+        return Err(invalid());
+    }
+    let (start, length) = match bytes.get(6..8) {
+        Some([1, 0]) => {
+            let raw = bytes.get(8..10).ok_or_else(invalid)?;
+            (10_usize, usize::from(u16::from_le_bytes(raw.try_into().map_err(|_| invalid())?)))
+        }
+        Some([2 | 3, 0]) => {
+            let raw = bytes.get(8..12).ok_or_else(invalid)?;
+            (12_usize, usize::try_from(u32::from_le_bytes(raw.try_into().map_err(|_| invalid())?)).map_err(|_| invalid())?)
+        }
+        _ => return Err(invalid()),
+    };
+    if length > MAX_HEADER {
+        return Err(TensorError::Budget);
+    }
+    let end = start.checked_add(length).ok_or(TensorError::Budget)?;
+    let header = bytes.get(start..end).ok_or_else(invalid)?;
+    if !header.is_ascii() || !header.ends_with(b"\n") || !end.is_multiple_of(16) {
+        return Err(invalid());
+    }
+    let (little, dims) = header_fields(std::str::from_utf8(header).map_err(|_| invalid())?)?;
+    let count = shape::size(&dims)?;
+    if count > remaining {
+        return Err(TensorError::Budget);
+    }
+    let data = bytes.get(end..).ok_or_else(invalid)?;
+    if count.checked_mul(8) != Some(data.len()) {
+        return Err(invalid());
+    }
+    let mut values = Vec::new();
+    values.try_reserve_exact(count).map_err(|_| TensorError::Budget)?;
+    for &raw in data.as_chunks::<8>().0 {
+        let v = if little { f64::from_le_bytes(raw) } else { f64::from_be_bytes(raw) };
+        if !v.is_finite() {
+            return Err(TensorError::NonFinite);
+        }
+        values.push(v);
+    }
+    Tensor::from_values(&dims, values)
+}
+
+/// Encode C-order little-endian float64 as NPY v1 without copying the tensor values.
+pub fn encode_npy(tensor: &Tensor) -> Result<Vec<u8>> {
+    let mut axes = tensor.shape().iter().map(usize::to_string).collect::<Vec<_>>().join(", ");
+    if tensor.rank() == 1 {
+        axes.push(',');
+    }
+    let mut header = format!("{{'descr': '<f8', 'fortran_order': False, 'shape': ({axes}), }}");
+    let pad = (64 - (10 + header.len() + 1) % 64) % 64;
+    header.extend(std::iter::repeat_n(' ', pad));
+    header.push('\n');
+    let length = u16::try_from(header.len()).map_err(|_| TensorError::Budget)?;
+    let size = 10 + header.len() + tensor.len() * 8;
+    let mut out = Vec::new();
+    out.try_reserve_exact(size).map_err(|_| TensorError::Budget)?;
+    out.extend_from_slice(MAGIC);
+    out.extend_from_slice(&[1, 0]);
+    out.extend_from_slice(&length.to_le_bytes());
+    out.extend_from_slice(header.as_bytes());
+    for &v in tensor.buffer().values() {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    Ok(out)
+}
+
+const MAX_ARCHIVE_ENTRIES: usize = 32;
+const MAX_ARCHIVE_BYTES: usize = crate::MAX_ELEMENTS * 8 + MAX_ARCHIVE_ENTRIES * (MAX_HEADER + 12);
+const MAX_PACKED_BYTES: usize = MAX_ARCHIVE_BYTES + 1024 * 1024;
+const MAX_CENTRAL_BYTES: usize = 1024 * 1024;
+
+fn archive_error(e: craft_opc::Error) -> TensorError {
+    if e.is_limit() { TensorError::Budget } else { TensorError::Shape("invalid NPZ archive".into()) }
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 128 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// Load a bounded archive of named NPY tensors. Never extract files or evaluate Python.
+/// Names are restricted to simple ASCII identifiers. All entries must be supported.
+pub fn decode_npz(bytes: &[u8]) -> Result<Vec<(String, Tensor)>> {
+    use std::io::{Cursor, Read};
+    if bytes.len() > MAX_PACKED_BYTES {
+        return Err(TensorError::Budget);
+    }
+    // Reject oversized or ZIP64 central directories before constructing the ZIP index.
+    // Small NumPy archives may still use ZIP64 local headers; those are handled by zip.
+    let (entries, _) = central_directory_bounds(bytes)?;
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| invalid())?;
+    if archive.len() != entries {
+        return Err(invalid());
+    }
+    let mut remaining = crate::MAX_ELEMENTS;
+    let mut tensors: Vec<(String, Tensor)> = Vec::with_capacity(entries);
+    for i in 0..entries {
+        let mut entry = archive.by_index(i).map_err(|_| invalid())?;
+        let raw = std::str::from_utf8(entry.name_raw()).map_err(|_| invalid())?;
+        let name = raw.strip_suffix(".npy").filter(|name| valid_name(name)).ok_or_else(invalid)?.to_owned();
+        if entry.is_dir() || tensors.iter().any(|(existing, _)| existing.eq_ignore_ascii_case(&name)) {
+            return Err(invalid());
+        }
+        let limit = remaining * 8 + MAX_HEADER + 12;
+        let declared = usize::try_from(entry.size()).map_err(|_| TensorError::Budget)?;
+        if declared > limit {
+            return Err(TensorError::Budget);
+        }
+        let mut data = Vec::new();
+        data.try_reserve_exact(declared).map_err(|_| TensorError::Budget)?;
+        data.resize(declared, 0);
+        entry.read_exact(&mut data).map_err(|_| invalid())?;
+        // Force the EOF/CRC check and refuse excess decoded bytes without growing the buffer.
+        if entry.read(&mut [0_u8; 1]).map_err(|_| invalid())? != 0 {
+            return Err(invalid());
+        }
+        let tensor = decode_npy_limited(&data, remaining)?;
+        remaining -= tensor.len();
+        tensors.push((name, tensor));
+    }
+    Ok(tensors)
+}
+
+// ZIP end-of-central-directory: bounded search for the record with its exact comment length.
+// Reject split archives, ZIP64 directories, mismatched entry counts, and invalid offsets.
+fn central_directory_bounds(bytes: &[u8]) -> Result<(usize, usize)> {
+    if bytes.len() < 22 {
+        return Err(invalid());
+    }
+    let start = bytes.len().saturating_sub(22 + usize::from(u16::MAX));
+    for i in (start..=bytes.len() - 22).rev() {
+        let h = &bytes[i..i + 22];
+        if &h[..4] != b"PK\x05\x06" {
+            continue;
+        }
+        let word = |n| usize::from(u16::from_le_bytes([h[n], h[n + 1]]));
+        let dword = |n| u32::from_le_bytes([h[n], h[n + 1], h[n + 2], h[n + 3]]) as usize;
+        if word(20) != bytes.len() - i - 22 {
+            continue;
+        }
+        let count = word(10);
+        let size = dword(12);
+        let offset = dword(16);
+        if word(4) != 0 || word(6) != 0 || word(8) != count || count == 0 || offset.checked_add(size) != Some(i) {
+            return Err(invalid());
+        }
+        if count > MAX_ARCHIVE_ENTRIES || size > MAX_CENTRAL_BYTES {
+            return Err(TensorError::Budget);
+        }
+        validate_central_records(bytes, offset, i, count)?;
+        return Ok((count, size));
+    }
+    Err(invalid())
+}
+
+// Count and validate raw central records before the ZIP library builds its index.
+fn validate_central_records(bytes: &[u8], mut pos: usize, end: usize, count: usize) -> Result<()> {
+    let mut seen: Vec<String> = Vec::with_capacity(count);
+    for _ in 0..count {
+        let fixed_end = pos.checked_add(46).filter(|&n| n <= end).ok_or_else(invalid)?;
+        let record = bytes.get(pos..fixed_end).ok_or_else(invalid)?;
+        if &record[..4] != b"PK\x01\x02" {
+            return Err(invalid());
+        }
+        let word = |n| usize::from(u16::from_le_bytes([record[n], record[n + 1]]));
+        // Only unencrypted stored and deflated entries, on this disk.
+        if word(8) & 1 != 0 || !matches!(word(10), 0 | 8) || word(34) != 0 {
+            return Err(invalid());
+        }
+        let name_end = fixed_end.checked_add(word(28)).filter(|&n| n <= end).ok_or_else(invalid)?;
+        let raw = std::str::from_utf8(&bytes[fixed_end..name_end]).map_err(|_| invalid())?;
+        let name = raw.strip_suffix(".npy").filter(|name| valid_name(name)).ok_or_else(invalid)?;
+        if seen.iter().any(|previous| previous.eq_ignore_ascii_case(name)) {
+            return Err(invalid());
+        }
+        seen.push(name.to_owned());
+        pos = name_end.checked_add(word(30) + word(32)).filter(|&n| n <= end).ok_or_else(invalid)?;
+    }
+    if pos != end {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+/// Encode a bounded named collection as a deflated NPZ archive.
+pub fn encode_npz(tensors: &[(&str, &Tensor)]) -> Result<Vec<u8>> {
+    if tensors.is_empty() || tensors.len() > MAX_ARCHIVE_ENTRIES {
+        return Err(invalid());
+    }
+    let mut total = 0_usize;
+    for (i, &(name, tensor)) in tensors.iter().enumerate() {
+        if !valid_name(name) || tensors[..i].iter().any(|&(previous, _)| previous.eq_ignore_ascii_case(name)) {
+            return Err(invalid());
+        }
+        total = total.checked_add(tensor.len()).filter(|&n| n <= crate::MAX_ELEMENTS).ok_or(TensorError::Budget)?;
+    }
+    let mut archive = craft_opc::ZipOut::new();
+    for &(name, tensor) in tensors {
+        archive.add(&format!("{name}.npy"), &encode_npy(tensor)?, craft_opc::Compression::Deflate).map_err(archive_error)?;
+    }
+    let bytes = archive.finish().map_err(archive_error)?;
+    if bytes.len() > MAX_PACKED_BYTES {
+        return Err(TensorError::Budget);
+    }
+    Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{central_directory_bounds, decode_npy, decode_npy_limited, decode_npz, encode_npy, encode_npz, header_fields};
+    use crate::{Tensor, TensorError};
+
+    #[test]
+    fn numpy_round_trip_preserves_bits_and_shape() {
+        for (dims, values) in [(vec![], vec![-0.0]), (vec![1], vec![f64::MIN_POSITIVE]), (vec![2, 2], vec![1., -0., f64::MAX, -2.])] {
+            let original = Tensor::from_values(&dims, values).unwrap();
+            let decoded = decode_npy(&encode_npy(&original).unwrap()).unwrap();
+            assert_eq!(decoded.shape(), original.shape());
+            assert_eq!(
+                decoded.values().iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+                original.values().iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+            );
+        }
+    }
+
+    #[test]
+    fn malformed_or_oversized_inputs_fail_closed() {
+        let tensor = Tensor::scalar(1.).unwrap();
+        let mut encoded = encode_npy(&tensor).unwrap();
+        for n in 0..encoded.len() {
+            assert!(decode_npy(&encoded[..n]).is_err());
+        }
+        encoded.push(0);
+        assert!(decode_npy(&encoded).is_err());
+        assert!(header_fields("{'descr': '|O', 'fortran_order': False, 'shape': (), }").is_err());
+        assert!(header_fields("{'descr': '<f8', 'fortran_order': True, 'shape': (), }").is_err());
+        assert!(header_fields("{'descr': '<f8', 'descr': '<f8', 'fortran_order': False, 'shape': (), }").is_err());
+    }
+
+    #[test]
+    fn npz_named_tensors_round_trip() {
+        let scalar = Tensor::scalar(-0.0).unwrap();
+        let vector = Tensor::from_values(&[2], vec![1., 2.]).unwrap();
+        let bytes = encode_npz(&[("scalar", &scalar), ("vector", &vector)]).unwrap();
+        let tensors = decode_npz(&bytes).unwrap();
+        assert_eq!(tensors.len(), 2);
+        assert_eq!(tensors[0].0, "scalar");
+        assert_eq!(tensors[0].1.values()[0].to_bits(), (-0.0_f64).to_bits());
+        assert_eq!(tensors[1].0, "vector");
+        assert_eq!(tensors[1].1.values(), vec![1., 2.]);
+        assert!(encode_npz(&[("../escape", &scalar)]).is_err());
+        assert!(encode_npz(&[("same", &scalar), ("same", &vector)]).is_err());
+    }
+
+    #[test]
+    fn archive_directory_and_remaining_budget_are_checked() {
+        let t = Tensor::from_values(&[2], vec![1., 2.]).unwrap();
+        let npy = encode_npy(&t).unwrap();
+        assert_eq!(decode_npy_limited(&npy, 1).unwrap_err(), TensorError::Budget);
+        let mut bytes = encode_npz(&[("array", &t)]).unwrap();
+        assert_eq!(central_directory_bounds(&bytes).unwrap().0, 1);
+        let eocd = bytes.len() - 22;
+        bytes[eocd + 8] = 2;
+        bytes[eocd + 10] = 2;
+        assert!(decode_npz(&bytes).is_err());
+        assert!(encode_npz(&[("array", &t), ("ARRAY", &t)]).is_err());
+        let mut bytes = encode_npz(&[("array", &t)]).unwrap();
+        let end = bytes.len() - 22;
+        let start = u32::from_le_bytes(bytes[end + 16..end + 20].try_into().unwrap()) as usize;
+        bytes[start + 8] |= 1; // encrypted central-directory entry
+        assert!(decode_npz(&bytes).is_err());
+    }
+
+    #[test]
+    fn big_endian_and_nonfinite() {
+        let mut encoded = encode_npy(&Tensor::scalar(2.).unwrap()).unwrap();
+        let dtype = encoded.iter().position(|&b| b == b'<').unwrap();
+        encoded[dtype] = b'>';
+        let end = encoded.len();
+        encoded[end - 8..].copy_from_slice(&2_f64.to_be_bytes());
+        assert_eq!(decode_npy(&encoded).unwrap().values(), vec![2.]);
+        encoded[end - 8..].copy_from_slice(&f64::NAN.to_be_bytes());
+        assert_eq!(decode_npy(&encoded).unwrap_err(), TensorError::NonFinite);
+    }
+}

@@ -1,11 +1,14 @@
 # Axiomorph documentation
 
-The default branch is an older source baseline. For current documentation, see:
+Start with [README](../README.md), [current roadmap](../ROADMAP.md), [tensor specification](../crates/tensor/README.md) and [Linux packaging](releasing.md).
 
-- [Active development README](https://github.com/lipinle/Axiomorph/blob/automation/axiomorph-24h/README.md)
-- [Current roadmap and verification](https://github.com/lipinle/Axiomorph/blob/automation/axiomorph-24h/ROADMAP.md)
-- [Documentation index](https://github.com/lipinle/Axiomorph/blob/automation/axiomorph-24h/docs/README.md)
-- [Tensor engine](https://github.com/lipinle/Axiomorph/blob/automation/axiomorph-24h/crates/tensor/README.md)
-- [Linux preview packaging](https://github.com/lipinle/Axiomorph/blob/automation/axiomorph-24h/docs/releasing.md)
+## Technical references
 
-Other documents here describe inherited GridCraft behavior or earlier checkpoints. They are historical engineering references, not current Axiomorph feature, platform or release claims. Preserve their credits and technical context. Do not execute upstream publishing/signing procedures.
+- [Architecture](architecture.md) — inherited layering and Axiomorph-specific tensor overview.
+- [Control protocol](control-protocol.md), [CLI](cli.md), [MCP](mcp.md) — internal binary names and local automation interfaces.
+- [Historical development log](development-history.md), [decisions](decisions.md) — historical context, not current acceptance claims.
+- [Credits](contributors.md), [attribution](../ATTRIBUTION.md) — preserve original authors and licenses.
+
+## Inherited material
+
+Other files in this directory, including parity reports, gaps, Excel-target plans, UI and hardware parity, localization, macro documentation, nightly release preparation and platform packaging references, were inherited from GridCraft. They are useful engineering references but may describe removed commands, upstream issue/PR queues, old identifiers or unsupported platforms. They are not Axiomorph feature claims, active roadmap, or authorization to run upstream workflows. Current Axiomorph scope and acceptance are defined by the root README and ROADMAP.

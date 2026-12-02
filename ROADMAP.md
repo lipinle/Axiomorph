@@ -1,43 +1,40 @@
 # Axiomorph roadmap
 
-**Updated 2026-12-02.** This branch is an older source baseline with an updated project landing page. The current implementation and authoritative roadmap are on [automation/axiomorph-24h](https://github.com/lipinle/Axiomorph/blob/automation/axiomorph-24h/ROADMAP.md). This documentation-only update does not merge development code into main.
+**Updated 2026-12-02 — Linux-first scientific spreadsheet.** This is the current project plan; [development history](docs/development-history.md) preserves earlier checkpoints, including statements that were correct only at the time.
 
-| Stage | Active development status |
-| --- | --- |
-| Tensor engine and workspace | Implemented; prior validation passed |
-| Explorer, NPY/NPZ and linear algebra | Implemented in preview scope |
-| Candidate validation | 20/20 shards passed cumulatively across revisions |
-| Linux AppImage | Built successfully; initial Mint smoke test passed |
-| Numerical extension | 19 additional tensor functions; all five targeted checks passed |
-| Alpha acceptance | Remaining manual tests and packaging of the new source; not released |
-
-See [current validation details and next work](https://github.com/lipinle/Axiomorph/blob/automation/axiomorph-24h/ROADMAP.md) and [the earlier historical log](https://github.com/lipinle/Axiomorph/blob/automation/axiomorph-24h/docs/development-history.md). Do not treat inherited GridCraft release instructions or old branch source as the current Axiomorph preview.
-
-## Original main-branch plan (historical)
-
-# Axiomorph roadmap
-
-Goal: a focused scientific spreadsheet for mathematics and coordinated tensor calculations, built on the inherited Rust engine. Keep the first release small.
-
-| Stage | Scope | Acceptance |
+| Phase | Scope | Current status |
 | --- | --- | --- |
-| 0 — Independence | Remove restricted marks and upstream product promotion; preserve licenses; separate app identity, preferences, updates and release infrastructure | No upstream branding in distributed UI or packages; no shared updater or settings writes; Linux build verified |
-| 1 — Baseline | Establish reproducible Linux builds and regression tests; simplify interface via feature visibility before deleting code | Existing formulas and workbook round trips pass; no regressions in the core spreadsheet |
-| 2 — Three-file workspace | Define actual file formats and roles; open, validate and link three files with explicit permissions and dependency tracking | A representative three-file calculation updates correctly and reports missing files and cycles |
-| 3 — Tensor MVP | Add shape-aware numeric arrays, indexing, reshape, elementwise operations and contraction using established Rust libraries | Known numerical examples pass; invalid shapes return explicit errors |
-| 4 — Optimization | Profile representative calculations; reduce unnecessary allocations and parallelize measured hotspots | Reproducible before/after timings and numerical accuracy checks |
-| 5 — Preview | Independent artwork, package identity and Linux AppImage; test installation and removal alongside upstream | No collisions with upstream binaries or user data; documented limitations |
+| 1–10 | Tensor engine, worksheet integration, linked workbooks, performance and GC | Prior validation passed |
+| 11–12 | Persistence, links and bounded background calculation | Implemented; validation passed within tested scope |
+| 13–15 | Explorer UX, NumPy files and scientific previews | Implemented; regression checks passed |
+| 16 | Advanced linear algebra and einsum | Implemented in finite CPU scope; eigen/ellipsis deferred |
+| 17 | Fork identity | Linux runtime and independent preview packaging; inherited platform assets remain |
+| 18 | Final candidate validation | 20/20 cumulative successful shards across corrective revisions |
+| 19 | Linux AppImage and Alpha acceptance | AppImage built; Mint startup and large tensor smoke tests passed; remaining manual acceptance |
+| Follow-up | 19 new tensor worksheet functions | Five targeted validation shards passed; not yet included in distributed preview |
 
-## Non-goals for the first release
+## Verification and artifacts
 
-GPU computing, machine learning, rewriting the spreadsheet engine, a new file format, office-suite parity and a full cross-platform release pipeline.
+- Initial full matrix: [46869634393](https://github.com/lipinle/Axiomorph/actions/runs/46869634393), 15/20.
+- Corrective checks: [46873987316](https://github.com/lipinle/Axiomorph/actions/runs/46873987316), [46876688085](https://github.com/lipinle/Axiomorph/actions/runs/46876688085), [46878181580](https://github.com/lipinle/Axiomorph/actions/runs/46878181580). All 20 checks have passed cumulatively, not in a single final-revision full run.
+- Preview packaging: [46881209588](https://github.com/lipinle/Axiomorph/actions/runs/46881209588), success. [Temporary artifact](https://github.com/lipinle/Axiomorph/actions/runs/46881209588/artifacts/15603549096).
+- Mathematical additions: [46898191522](https://github.com/lipinle/Axiomorph/actions/runs/46898191522), success: tensor tests, calculation regression, formula regression, Clippy core, Rustfmt. Source commit 3ba66c5; no new package yet.
 
-The roles and formats of the three files are not yet specified. Do not invent a mandatory data/model/output arrangement before confirming a representative workflow.
+## Mint acceptance
 
-Upstream technical documentation remains available in `docs/` and the original project history; it describes inherited behavior, not necessarily Axiomorph features.
+Observed on the maintainer's test machine: launch succeeded; four dense tensors totaling 5.26 million elements were created; 4 million ones summed to 4,000,000. Reported process RAM rose from 321 MiB at the first small tensor to 361 MiB with all four; swap stayed unused. Closing and restarting the process reclaimed memory. These are manual observations, not a controlled benchmark or proof of in-process GC.
 
-## Current status
+Remaining: explorer interaction, NPY/NPZ round trips, native JSON save/reopen, undo/redo and repeated allocation/reclamation within the same process; package the new validated source before Alpha review.
 
-Initial branding and documentation cleanup. Runtime identity, remaining UI strings, release infrastructure, independent artwork and build verification must be completed before distribution.
+## Next work
 
-**Maintainer validation rule:** Every Batch Validation includes Build, regression tests, Rustfmt (`cargo fmt --all -- --check`) and strict Clippy (`cargo clippy --locked --all-targets -- -D warnings`). Run them together, not on each development commit. Fix findings in consolidated batches. On scientific-scope, the explicit validation marker also requests CPU benchmarks and supersedes an older run on that branch if one is still active.
+1. Finish acceptance and prepare the corrected Linux preview.
+2. Improve tensor cell readability and scientific navigation.
+3. Expand numerical differentiation, integration, root finding and eigen methods with bounded work and independent numerical tests.
+4. Evaluate FFT, interpolation, ODE, sparse and complex tensor support separately. Do not promise all features or add GPU dependencies before evidence and review.
+
+Keep Linux-first development on the separate branch. Do not merge external PRs, publish tags/releases, or invoke inherited packaging workflows without maintainer approval. Run consolidated checks for functional batches and retry only affected shards. Preserve upstream attribution.
+
+## Main integration checkpoint
+
+The maintainer authorized merging the reviewed development source and updated documentation into main. The 19-function extension passed targeted validation at 3ba66c5; subsequent development edits were documentation only. The merge preserves both branch histories and uses the newer development versions of the overlapping documentation and batch workflow. No fresh full-matrix run, new AppImage, Alpha publication, or tag is implied. Continue future implementation on a separate development branch.

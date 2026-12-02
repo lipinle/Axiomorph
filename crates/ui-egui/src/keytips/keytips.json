@@ -30,12 +30,6 @@
    "target": "Insert"
   },
   {
-   "seq": "JI",
-   "kind": "tab",
-   "target": "Draw",
-   "note": "Two-letter unit. Deeper Draw letters differ between Excel and GridCraft; left blank for future contributors."
-  },
-  {
    "seq": "P",
    "kind": "tab",
    "target": "Page Layout"
@@ -558,13 +552,6 @@
    "note": ""
   },
   {
-   "seq": "HFIF",
-   "kind": "command",
-   "target": "edit.flashFill",
-   "excel": "Flash Fill",
-   "note": ""
-  },
-  {
    "seq": "HFIJ",
    "kind": "command",
    "target": "home.justify",
@@ -1046,13 +1033,6 @@
    "note": ""
   },
   {
-   "seq": "NBU",
-   "kind": "command",
-   "target": "insert.button",
-   "excel": "Button (Form Control)",
-   "note": ""
-  },
-  {
    "seq": "NC1",
    "kind": "control",
    "target": "insert.chart.column",
@@ -1073,13 +1053,6 @@
    "excel": "Excel: New Comment (modern)"
   },
   {
-   "seq": "NCB",
-   "kind": "command",
-   "target": "insert.checkbox",
-   "excel": "Checkbox",
-   "note": ""
-  },
-  {
    "seq": "ND",
    "kind": "control",
    "target": "insert.chart.scatter",
@@ -1092,25 +1065,6 @@
    "target": "equation",
    "excel": "Equation",
    "note": "the Equation split button's main half opens the editor"
-  },
-  {
-   "seq": "NF",
-   "kind": "continue",
-   "excel": "Online Pictures",
-   "note": "group level: containment(Picture)"
-  },
-  {
-   "seq": "NFP",
-   "kind": "continue",
-   "excel": "From Picture Menu",
-   "note": "group level: containment(Picture)"
-  },
-  {
-   "seq": "NFPF",
-   "kind": "command",
-   "target": "insert.picture",
-   "excel": "Picture From File",
-   "note": "containment(Picture)"
   },
   {
    "seq": "NH1",
@@ -1156,13 +1110,6 @@
    "note": "insert.object missing; reserved until the command lands"
   },
   {
-   "seq": "NM1T",
-   "kind": "command",
-   "target": "insert.picture",
-   "excel": "SmartArt Picture",
-   "note": "containment(Picture)"
-  },
-  {
    "seq": "NM2",
    "kind": "command",
    "target": "insert.chart",
@@ -1175,47 +1122,6 @@
    "target": "insert.chart.line",
    "excel": "Line Chart",
    "note": "Line chart (kind TBD)"
-  },
-  {
-   "seq": "NNS",
-   "kind": "command",
-   "target": "insert.icons",
-   "excel": "Icons",
-   "note": ""
-  },
-  {
-   "seq": "NP",
-   "kind": "continue",
-   "excel": "Picture",
-   "note": "group level:"
-  },
-  {
-   "seq": "NPB",
-   "kind": "command",
-   "target": "insert.picture",
-   "excel": "Picture from File",
-   "note": "containment(Picture)"
-  },
-  {
-   "seq": "NPF",
-   "kind": "command",
-   "target": "insert.picture",
-   "excel": "Place in Cell",
-   "note": "Picture in cell (source TBD)"
-  },
-  {
-   "seq": "NPI",
-   "kind": "command",
-   "target": "insert.picture",
-   "excel": "Place in Cell Menu",
-   "note": "Picture in cell (source TBD)"
-  },
-  {
-   "seq": "NPO",
-   "kind": "command",
-   "target": "insert.picture",
-   "excel": "Place over Cells Menu",
-   "note": "Picture over cells (source TBD)"
   },
   {
    "seq": "NQ",
@@ -1239,13 +1145,6 @@
    "note": "Statistical chart (kind TBD)"
   },
   {
-   "seq": "NSB",
-   "kind": "command",
-   "target": "insert.spinButton",
-   "excel": "Spin Button (Form Control)",
-   "note": ""
-  },
-  {
    "seq": "NSC",
    "kind": "command",
    "target": "insert.screenshot",
@@ -1267,20 +1166,6 @@
    "pending": false,
    "excel": "Slicer",
    "note": "insert.slicer missing (gap #8); reserved until the command lands"
-  },
-  {
-   "seq": "NSH",
-   "kind": "command",
-   "target": "insert.shape",
-   "excel": "Shapes",
-   "note": ""
-  },
-  {
-   "seq": "NSL",
-   "kind": "command",
-   "target": "insert.slider",
-   "excel": "Scroll Bar (Form Control)",
-   "note": ""
   },
   {
    "seq": "NSP",
@@ -1331,12 +1216,6 @@
    "target": "insert.pivotTable",
    "excel": "PivotTable",
    "note": ""
-  },
-  {
-   "seq": "NW",
-   "kind": "command",
-   "target": "insert.wordArt",
-   "excel": "WordArt"
   },
   {
    "seq": "NX",
@@ -1420,13 +1299,6 @@
    "note": "Remove Page Break"
   },
   {
-   "seq": "PGB",
-   "kind": "command",
-   "target": "pageLayout.background",
-   "excel": "Background",
-   "note": "Excel badge GB (Background in the Page Setup group)"
-  },
-  {
    "seq": "PI",
    "kind": "command",
    "target": "pageLayout.printTitles",
@@ -1493,40 +1365,6 @@
    "target": "pageLayout.size",
    "excel": "Size",
    "note": ""
-  },
-  {
-   "seq": "PTC",
-   "kind": "command",
-   "target": "pageLayout.themeColors",
-   "excel": "Theme Colors",
-   "note": "containment(Colors)"
-  },
-  {
-   "seq": "PTE",
-   "kind": "command",
-   "target": "pageLayout.themeEffects",
-   "excel": "Theme Effects",
-   "note": "containment(Effects)"
-  },
-  {
-   "seq": "PTF",
-   "kind": "command",
-   "target": "pageLayout.themeFonts",
-   "excel": "Theme Fonts",
-   "note": "containment(Fonts)"
-  },
-  {
-   "seq": "PTH",
-   "kind": "continue",
-   "excel": "Themes",
-   "note": "group level:"
-  },
-  {
-   "seq": "PTHB",
-   "kind": "command",
-   "target": "pageLayout.theme",
-   "excel": "Browse Themes",
-   "note": "containment(Themes)"
   },
   {
    "seq": "PVG",
@@ -1831,24 +1669,6 @@
    "note": ""
   },
   {
-   "seq": "AF1",
-   "kind": "continue",
-   "excel": "Data from Picture Menu",
-   "note": "group level: feature gap; reserved until the command lands"
-  },
-  {
-   "seq": "AF1C",
-   "kind": "command",
-   "target": "insert.picture",
-   "excel": "Picture from Clipboard (source TBD)"
-  },
-  {
-   "seq": "AF1P",
-   "kind": "command",
-   "target": "insert.picture",
-   "excel": "Picture from File (source TBD)"
-  },
-  {
    "seq": "AFA",
    "kind": "command",
    "target": "data.fromAccess",
@@ -1871,13 +1691,6 @@
    "pending": true,
    "excel": "Analyze Data",
    "note": "AI feature GAP; reserved until the command lands"
-  },
-  {
-   "seq": "AFF",
-   "kind": "command",
-   "target": "edit.flashFill",
-   "excel": "Flash Fill",
-   "note": ""
   },
   {
    "seq": "AFO",
@@ -2307,13 +2120,6 @@
    "note": "feature gap; reserved until the command lands"
   },
   {
-   "seq": "RS",
-   "kind": "dialog",
-   "target": "spelling",
-   "excel": "Spelling",
-   "note": ""
-  },
-  {
    "seq": "RTN",
    "kind": "command",
    "target": "review.newNote",
@@ -2403,26 +2209,6 @@
    "target": "view.normal",
    "excel": "Normal View",
    "note": "containment(Normal)"
-  },
-  {
-   "seq": "WM",
-   "kind": "continue",
-   "excel": "Macros Menu",
-   "note": "group level: containment(Macros)"
-  },
-  {
-   "seq": "WMR",
-   "kind": "dialog",
-   "target": "recordMacro",
-   "excel": "Record Macro",
-   "note": "Record Macro dialog (stops recording while recording)"
-  },
-  {
-   "seq": "WMV",
-   "kind": "dialog",
-   "target": "macros",
-   "excel": "View Macros",
-   "note": "containment(Macros): the Macros dialog"
   },
   {
    "seq": "WN",

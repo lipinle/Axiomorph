@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Axiomorph
+GenericName=Scientific Spreadsheet
+Comment=Mathematical and tensor workbooks
+Exec=axiomorph %F
+Icon=io.github.lipinle.axiomorph
+Terminal=false
+StartupNotify=true
+StartupWMClass=io.github.lipinle.axiomorph
+Categories=Office;Spreadsheet;Science;

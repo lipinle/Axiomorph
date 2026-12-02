@@ -153,6 +153,12 @@ fn shown_text(wb: &Workbook, sheet: &Sheet, c: CellRef) -> String {
 /// 11-character cell width). Print takes the code from the cell's effective look, which a
 /// conditional format can override.
 pub fn value_text_as(wb: &Workbook, v: &Value, code: &str) -> String {
+    if let Some(key) = v.as_text().filter(|s| s.starts_with(gridcraft_core::TENSOR_REFERENCE_PREFIX)) {
+        return match wb.tensors.get(key) {
+            Some(data) => format!("Tensor [{}]", data.shape().iter().map(usize::to_string).collect::<Vec<_>>().join(" × ")),
+            None => "#REF! (missing tensor)".into(),
+        };
+    }
     with_fill_space(format(v, code, wb))
 }
 

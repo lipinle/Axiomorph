@@ -40,10 +40,12 @@ fn fixture() -> (Harness, Objects) {
     s.execute("selection.set", json!({"cell": "R30"})).unwrap();
     let chart =
         id(&s.execute("insert.chart", json!({"range": "B1:B5", "type": "column", "at": "D8", "width": 220, "height": 140})).unwrap(), "chart");
-    let shape = id(&s.execute("insert.shape", json!({"kind": "rectangle", "at": "C20", "width": 120, "height": 80})).unwrap(), "shape");
+    let shape =
+        id(&s.execute_legacy_fixture("insert.shape", json!({"kind": "rectangle", "at": "C20", "width": 120, "height": 80})).unwrap(), "shape");
     let text_box = id(&s.execute("insert.textBox", json!({"at": "H20", "width": 140, "height": 60, "text": "Note"})).unwrap(), "shape");
     let equation = id(&s.execute("insert.equation", json!({"latex": "a^2+b^2=c^2", "cell": "C26", "size": 16})).unwrap(), "equation");
-    let image = id(&s.execute("insert.picture", json!({"base64": tiny_png(), "at": "M8", "width": 60, "height": 60})).unwrap(), "image");
+    let image =
+        id(&s.execute_legacy_fixture("insert.picture", json!({"base64": tiny_png(), "at": "M8", "width": 60, "height": 60})).unwrap(), "image");
     let objs = Objects {
         chart: ObjRef::new(ObjKind::Chart, chart),
         image: ObjRef::new(ObjKind::Image, image),
@@ -179,7 +181,7 @@ fn a_control_over_a_slicer_tile_keeps_the_generic_path_on_a_selecting_click() {
         "height": tile.height() / z,
         "text": "Over",
     });
-    let button = ObjRef::new(ObjKind::Control, id(&h.state_mut().run("insert.button", params).unwrap(), "control"));
+    let button = ObjRef::new(ObjKind::Control, id(&h.state_mut().session.execute_legacy_fixture("insert.button", params).unwrap(), "control"));
     h.run_steps(2);
     assert!(rect(&h, button).contains(tile.center()), "the button covers the tile: {:?} vs {tile:?}", rect(&h, button));
     let filter =

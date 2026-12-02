@@ -1158,7 +1158,7 @@ fn params_docs_parse_into_keys() {
         let _ = doc_keys(spec.params);
     }
     for (id, _) in EXCLUDED {
-        assert!(find_command(id).is_some(), "EXCLUDED names unknown command `{id}`");
+        assert!(find_command(id).is_some() || gridcraft_engine::cmd::office_command_removed(id), "EXCLUDED names unknown command `{id}`");
     }
     for (id, _) in CURATED {
         assert!(find_command(id).is_some(), "CURATED names unknown command `{id}`");

@@ -51,7 +51,6 @@ pub fn shortcut(app: &mut SheetApp, key: Key, m: Modifiers) {
         }
         Key::T if shift => Some(("formulas.autoSum", json!({}))),
         Key::T => Some(("insert.table", json!({}))),
-        Key::E => Some(("edit.flashFill", json!({}))),
         // Plain Ctrl+Q only: Ctrl+Shift+Q and Ctrl+Alt+Q (AltGr+Q) are not Quick Analysis.
         // Command+Q on a Mac is the native Quit item; Control+Q there goes through the keymap.
         Key::Q if !shift && !m.alt && !m.mac_cmd => {

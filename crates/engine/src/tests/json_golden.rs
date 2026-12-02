@@ -42,7 +42,8 @@ fn book() -> Session {
     }
     s.execute("home.bold", json!({"range": "A1:B1"})).unwrap();
     s.execute("home.numberFormat", json!({"range": "B2:B4", "format": "0.00"})).unwrap();
-    s.execute("macro.save", json!({"name": "Fill", "steps": [{"command": "cell.set", "params": {"cell": "C1", "input": "x"}}]})).unwrap();
+    s.execute_legacy_fixture("macro.save", json!({"name": "Fill", "steps": [{"command": "cell.set", "params": {"cell": "C1", "input": "x"}}]}))
+        .unwrap();
     s
 }
 

@@ -8,9 +8,7 @@ use crate::SheetApp;
 use crate::icons::{self, Icon};
 use crate::keytips::keytip_table;
 use crate::theme::{self, Cat, Tokens};
-use crate::widgets::{
-    big_button, big_split_button, color_palette, icon_button, small_button, small_split_button, small_toggle_button, split_button, toggle_button,
-};
+use crate::widgets::{big_button, big_split_button, color_palette, icon_button, small_button, small_split_button, split_button, toggle_button};
 
 mod automate;
 mod contextual;
@@ -23,6 +21,8 @@ mod insert;
 mod page_layout;
 mod review;
 mod shortcuts;
+#[cfg(not(target_arch = "wasm32"))]
+mod tensor;
 mod title_bar;
 mod view;
 
@@ -34,7 +34,7 @@ use data::data;
 use formulas::formulas;
 pub use home::FONTS;
 use home::home;
-use insert::{draw, insert};
+use insert::insert;
 use page_layout::page_layout;
 use review::review;
 pub(crate) use shortcuts::quick_analysis;
@@ -43,7 +43,18 @@ pub use title_bar::{MAC_CONTENT_LEFT, MAC_TITLE_BAR, TITLE_LEFT_PAD, title_bar, 
 use title_bar::{TITLE_BAR_H, TITLE_CONTROL_H};
 use view::view;
 
-pub const TABS: &[&str] = &["Home", "Insert", "Draw", "Page Layout", "Formulas", "Data", "Review", "View", "Automate"];
+pub const TABS: &[&str] = &[
+    "Home",
+    "Insert",
+    "Page Layout",
+    "Formulas",
+    "Data",
+    #[cfg(not(target_arch = "wasm32"))]
+    "Tensor",
+    "Review",
+    "View",
+    "Automate",
+];
 const _: () = assert!(TITLE_CONTROL_H < TITLE_BAR_H, "title-bar controls keep a margin above and below");
 
 /// Draws the ribbon tabs and the active tab's horizontally scrollable card, resetting an unavailable contextual tab to Home.
@@ -53,7 +64,7 @@ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
     let h = if collapsed { 34.0 } else { 34.0 + 92.0 };
     // A contextual tab exists only while its object is selected (Excel hides Table Design once the
     // cell leaves the table); a remembered one that is gone would draw an empty ribbon.
-    if CONTEXTUAL_TABS.contains(&app.ui.ribbon_tab.as_str()) && !contextual_tabs(app).contains(&app.ui.ribbon_tab.as_str()) {
+    if !TABS.contains(&app.ui.ribbon_tab.as_str()) && !contextual_tabs(app).contains(&app.ui.ribbon_tab.as_str()) {
         app.ui.ribbon_tab = "Home".to_string();
     }
     egui::Panel::top("ribbon")
@@ -147,12 +158,13 @@ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
                         match app.ui.ribbon_tab.as_str() {
                             "Home" => home(app, ui),
                             "Insert" => insert(app, ui),
-                            "Draw" => draw(app, ui),
                             "Page Layout" => page_layout(app, ui),
                             "Formulas" => formulas(app, ui),
                             "Data" => data(app, ui),
                             "Review" => review(app, ui),
                             "View" => view(app, ui),
+                            #[cfg(not(target_arch = "wasm32"))]
+                            "Tensor" => tensor::show(app, ui),
                             "Automate" => automate(app, ui),
                             "Table Design" => table_design(app, ui),
                             "Chart Design" => chart_design(app, ui),
@@ -274,8 +286,6 @@ fn theme_choices(app: &mut SheetApp, ui: &mut Ui) {
         }
     }
 }
-
-const CONTEXTUAL_TABS: [&str; 3] = ["Table Design", "Chart Design", crate::paper_view::TAB];
 
 fn contextual_tabs(app: &SheetApp) -> Vec<&'static str> {
     let mut v = Vec::new();

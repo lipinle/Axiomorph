@@ -1,6 +1,6 @@
 # Roadmap detail
 
-> **Axiomorph note:** Historical GridCraft roadmap only. The current Axiomorph plan is [on the development branch](https://github.com/lipinle/Axiomorph/blob/automation/axiomorph-24h/ROADMAP.md); do not follow the upstream PR queue or Excel-parity release gate.
+> **Axiomorph note:** Historical GridCraft planning reference only. The current Axiomorph plan is [ROADMAP.md](../ROADMAP.md); do not follow the upstream PR queue, Excel-parity milestones or macOS release gate.
 
 > **Last reviewed:** 2026-10-11 · **Last updated:** 2026-10-26 · **Change:** minor (`cargo xtask bench`: measured recalc baselines) · **Target:** Microsoft Excel (Microsoft 365)
 

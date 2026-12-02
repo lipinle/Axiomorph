@@ -16,7 +16,10 @@ pub mod python;
 pub mod sheet;
 pub mod store;
 pub mod style;
+mod tensor_gc;
+pub mod tensor_store;
 pub mod workbook;
+pub use tensor_store::TensorStore;
 
 pub use cell::{Cell, CellPicture, Formula};
 pub use features::*;
@@ -31,8 +34,8 @@ pub use style::{
     Underline, VAlign, VertAlign,
 };
 pub use workbook::{
-    CalcMode, CalcSettings, DefinedName, DocProps, EQUATION_BUDGET_MESSAGE, MAX_EQUATION_LAYOUT_BYTES, PhoneticProps, PhoneticRun, PhoneticString,
-    RefHost, ScriptDefault, ShowObjects, TextDefaults, Workbook, WorkbookView, WriteReservation,
+    CalcMode, CalcSettings, DefinedName, DocProps, EQUATION_BUDGET_MESSAGE, MAX_EQUATION_LAYOUT_BYTES, MAX_TENSOR_LINKS, PhoneticProps, PhoneticRun,
+    PhoneticString, RefHost, ScriptDefault, ShowObjects, TensorLinkRecord, TextDefaults, Workbook, WorkbookView, WriteReservation,
 };
 
 /// Font used for new workbooks. Only a name: renderers substitute an available open font

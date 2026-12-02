@@ -323,7 +323,7 @@ fn list_functions(_: &mut Session, p: &Json) -> Result<Json> {
     Ok(Json::Array(v))
 }
 
-fn valid_name(n: &str) -> bool {
+pub(crate) fn valid_name(n: &str) -> bool {
     let mut chars = n.chars();
     let Some(first) = chars.next() else { return false };
     if !(first.is_alphabetic() || first == '_' || first == '\\') {

@@ -579,7 +579,7 @@ mod format_title_tests {
         let mut session = Session::new();
         session.new_workbook();
         let mut app = SheetApp::new(session, Default::default());
-        let v = app.run("insert.button", json!({"at": "B2", "text": "Go"})).unwrap();
+        let v = app.session.execute_legacy_fixture("insert.button", json!({"at": "B2", "text": "Go"})).unwrap();
         let id = v["control"].as_u64().unwrap();
         let name = control(&app, id as u32).unwrap().display_name();
         assert_eq!(open_format(&app, &json!({"id": id})).unwrap().title, format!("Format Control: {name}"));

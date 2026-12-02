@@ -1,5 +1,7 @@
 # Architecture
 
+> **Axiomorph note:** Inherited GridCraft architecture below remains a useful map, but its historical sizes, platform claims and feature scope are not current. Axiomorph adds `crates/tensor`, immutable `TensorBuffer` in core, workbook-local `TensorStore` and reachability GC in model, native tensor worksheet functions in functions, explicit links/interchange in engine, and paged Explorer in UI. See [tensor specification](../crates/tensor/README.md).
+
 > **Last reviewed:** 2026-10-10 · **Last updated:** 2026-11-13 · **Change:** minor (paper names and sizes in one table, `model::paper`; earlier: one workbook-wide reference rewrite; formula printer dialects and parsing from tokens; earlier: shared CJK fallback baselines; earlier: Python mode in the formula bar; earlier: Python cells as data; earlier: equations: the `math` crate and the layout cache; earlier: recently used functions kept in the preferences; Function Library module; accent icons; earlier: the hidden names that hold macros) · **Target:** Microsoft Excel (Microsoft 365)
 
 How GridCraft is built today. Rules for contributors are in [`AGENTS.md`](../AGENTS.md).

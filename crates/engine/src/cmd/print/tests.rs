@@ -93,7 +93,7 @@ fn pdf_export_rotates_a_shape_outline_and_its_text() {
     let make_page = |rotation| {
         let mut s = s();
         let id = s
-            .execute(
+            .execute_legacy_fixture(
                 "insert.shape",
                 json!({"kind": "rectangle", "at": "A1", "width": 120, "height": 60, "text": "TURNED", "fill": "#FF0000", "line": "#0000FF"}),
             )
@@ -289,7 +289,7 @@ fn rtl_sheet_pdf_mirrors_cells_merges_headings_and_object_anchors() {
     s.execute("range.setValues", json!({"range": "A1", "values": [["FIRST", "SECOND"], [null, "MERGED"]]})).unwrap();
     s.execute("home.mergeCenter", json!({"range": "B2:C2"})).unwrap();
     s.execute("pageLayout.pageSetup", json!({"printArea": "A1:D5", "headings": true, "gridlines": true, "left": 0.8, "right": 0.4})).unwrap();
-    s.execute("insert.shape", json!({"kind": "rectangle", "at": "B4", "width": 128, "height": 30, "text": "OBJECT"})).unwrap();
+    s.execute_legacy_fixture("insert.shape", json!({"kind": "rectangle", "at": "B4", "width": 128, "height": 30, "text": "OBJECT"})).unwrap();
     let (ltr, _) = pdf_of(&mut s, json!({}));
     s.execute("view.rightToLeft", json!({"on": true})).unwrap();
     let (rtl, _) = pdf_of(&mut s, json!({}));
@@ -1239,7 +1239,7 @@ fn rotated_wrapped_text_prints_rotated() {
 fn checkbox_cells_print_as_boxes_not_true_false() {
     // #2972: a checkbox cell printed its value as TRUE or FALSE.
     let mut s = s();
-    s.execute("insert.checkbox", json!({"range": "A1:A2"})).unwrap();
+    s.execute_legacy_fixture("insert.checkbox", json!({"range": "A1:A2"})).unwrap();
     s.execute("cell.toggleCheckbox", json!({"cell": "A2"})).unwrap();
     s.execute("cell.set", json!({"cell": "C1", "input": "TRUE"})).unwrap();
     let (pdf, _) = pdf_of(&mut s, json!({}));

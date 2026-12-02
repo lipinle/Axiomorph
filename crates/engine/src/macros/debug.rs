@@ -576,6 +576,7 @@ mod tests {
     use crate::Session;
 
     #[test]
+    #[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
     fn a_run_that_lost_its_place_is_rolled_back() {
         let mut s = Session::new();
         s.new_workbook();
@@ -601,6 +602,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
     fn a_step_that_panics_reports_the_step_failure() {
         crate::register_test_command("test.debugStepPanics", |_, _| panic!("boom"));
         let mut s = Session::new();
@@ -628,6 +630,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
     fn a_workbook_in_the_touched_log_waits_until_the_run_ends() {
         let mut s = Session::new();
         s.new_workbook();
@@ -660,6 +663,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Legacy macro execution or recording is outside Axiomorph's scientific scope"]
     fn edits_run_by_another_command_wait_too() {
         let mut s = Session::new();
         s.new_workbook();

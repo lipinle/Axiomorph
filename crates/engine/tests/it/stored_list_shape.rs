@@ -38,6 +38,7 @@ fn creating_a_script_works_when_stored_list_is_not_an_object() {
 }
 
 #[test]
+#[ignore = "Legacy action recording is intentionally unavailable"]
 fn stopping_a_recording_works_when_stored_list_is_not_an_object() {
     for text in NOT_OBJECTS {
         let mut s = with_name("_sc_scripts", text);

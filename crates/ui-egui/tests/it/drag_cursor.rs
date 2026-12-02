@@ -310,6 +310,7 @@ fn object_move_and_resize_keep_their_cursors_and_update_the_object() {
 }
 
 #[test]
+#[ignore = "Legacy drawing tools are outside the scientific scope"]
 fn draw_tools_keep_crosshair_and_pen_still_creates_ink() {
     for tool in ["draw.pen", "draw.eraser"] {
         let mut h = harness();

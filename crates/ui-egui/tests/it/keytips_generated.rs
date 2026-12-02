@@ -74,13 +74,6 @@ fn keytip_n_() {
 }
 
 #[test]
-fn keytip_ji_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "JI", false);
-    assert_eq!(h.state().ui.ribbon_tab, "Draw", "JI must switch to the Draw tab");
-}
-
-#[test]
 fn keytip_p_() {
     let mut h = harness(blank());
     sequence(&mut h, "P", false);
@@ -602,13 +595,6 @@ fn keytip_hfid_() {
 }
 
 #[test]
-fn keytip_hfif_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "HFIF", false);
-    assert!(h.state().message.is_some() || h.state().toast.is_some(), "HFIF must invoke edit.flashFill and surface its missing-params error");
-}
-
-#[test]
 fn keytip_hfij_() {
     let mut h = harness(blank());
     sequence(&mut h, "HFIJ", false);
@@ -1103,13 +1089,6 @@ fn keytip_hx_() {
 }
 
 #[test]
-fn keytip_nbu_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "NBU", false);
-    assert!(h.state().session.journal.iter().any(|(id, _)| id == "insert.button"), "NBU must journal insert.button");
-}
-
-#[test]
 fn keytip_nc1_() {
     let mut h = harness(blank());
     sequence(&mut h, "NC1", false);
@@ -1132,13 +1111,6 @@ fn keytip_ncm_() {
 }
 
 #[test]
-fn keytip_ncb_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "NCB", false);
-    assert!(h.state().session.journal.iter().any(|(id, _)| id == "insert.checkbox"), "NCB must journal insert.checkbox");
-}
-
-#[test]
 fn keytip_nd_() {
     let mut h = harness(blank());
     sequence(&mut h, "ND", false);
@@ -1151,27 +1123,6 @@ fn keytip_ne_() {
     let mut h = harness(blank());
     sequence(&mut h, "NE", false);
     assert!(h.state().dialog.is_some(), "NE must open the equation dialog");
-}
-
-#[test]
-fn keytip_nf_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "NF", false);
-    assert_eq!(h.state().keytips.prefix(), Some("NF"), "NF must stay armed waiting for more input");
-}
-
-#[test]
-fn keytip_nfp_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "NFP", false);
-    assert_eq!(h.state().keytips.prefix(), Some("NFP"), "NFP must stay armed waiting for more input");
-}
-
-#[test]
-fn keytip_nfpf_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "NFPF", false);
-    assert!(h.state().session.journal.iter().any(|(id, _)| id == "insert.picture"), "NFPF must journal insert.picture");
 }
 
 #[test]
@@ -1221,13 +1172,6 @@ fn keytip_nj_() {
 }
 
 #[test]
-fn keytip_nm1t_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "NM1T", false);
-    assert!(h.state().session.journal.iter().any(|(id, _)| id == "insert.picture"), "NM1T must journal insert.picture");
-}
-
-#[test]
 fn keytip_nm2_() {
     let mut h = harness(blank());
     sequence(&mut h, "NM2", false);
@@ -1240,48 +1184,6 @@ fn keytip_nn1_() {
     sequence(&mut h, "NN1", false);
     assert!(h.state().message.is_none() && h.state().toast.is_none(), "NN1 must route to its control without an error box");
     assert_eq!(h.state().keytips.prefix(), None);
-}
-
-#[test]
-fn keytip_nns_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "NNS", false);
-    assert!(h.state().session.journal.iter().any(|(id, _)| id == "insert.icons"), "NNS must journal insert.icons");
-}
-
-#[test]
-fn keytip_np_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "NP", false);
-    assert_eq!(h.state().keytips.prefix(), Some("NP"), "NP must stay armed waiting for more input");
-}
-
-#[test]
-fn keytip_npb_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "NPB", false);
-    assert!(h.state().session.journal.iter().any(|(id, _)| id == "insert.picture"), "NPB must journal insert.picture");
-}
-
-#[test]
-fn keytip_npf_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "NPF", false);
-    assert!(h.state().session.journal.iter().any(|(id, _)| id == "insert.picture"), "NPF must journal insert.picture");
-}
-
-#[test]
-fn keytip_npi_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "NPI", false);
-    assert!(h.state().session.journal.iter().any(|(id, _)| id == "insert.picture"), "NPI must journal insert.picture");
-}
-
-#[test]
-fn keytip_npo_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "NPO", false);
-    assert!(h.state().session.journal.iter().any(|(id, _)| id == "insert.picture"), "NPO must journal insert.picture");
 }
 
 #[test]
@@ -1314,13 +1216,6 @@ fn keytip_nsa_() {
 }
 
 #[test]
-fn keytip_nsb_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "NSB", false);
-    assert!(h.state().session.journal.iter().any(|(id, _)| id == "insert.spinButton"), "NSB must journal insert.spinButton");
-}
-
-#[test]
 fn keytip_nsc_() {
     let mut h = harness(blank());
     sequence(&mut h, "NSC", false);
@@ -1342,20 +1237,6 @@ fn keytip_nsf_() {
     let mut h = harness(blank());
     sequence(&mut h, "NSF", false);
     assert!(h.state().message.is_some() || h.state().toast.is_some(), "NSF must invoke insert.slicer and surface its missing-params error");
-}
-
-#[test]
-fn keytip_nsh_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "NSH", false);
-    assert!(h.state().session.journal.iter().any(|(id, _)| id == "insert.shape"), "NSH must journal insert.shape");
-}
-
-#[test]
-fn keytip_nsl_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "NSL", false);
-    assert!(h.state().session.journal.iter().any(|(id, _)| id == "insert.slider"), "NSL must journal insert.slider");
 }
 
 #[test]
@@ -1411,13 +1292,6 @@ fn keytip_nv_() {
     let mut h = harness(blank());
     sequence(&mut h, "NV", false);
     assert!(h.state().message.is_some() || h.state().toast.is_some(), "NV must invoke insert.pivotTable and surface its missing-params error");
-}
-
-#[test]
-fn keytip_nw_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "NW", false);
-    assert!(h.state().session.journal.iter().any(|(id, _)| id == "insert.wordArt"), "NW must journal insert.wordArt");
 }
 
 #[test]
@@ -1505,13 +1379,6 @@ fn keytip_pbr_() {
 }
 
 #[test]
-fn keytip_pgb_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "PGB", false);
-    assert!(h.state().session.journal.iter().any(|(id, _)| id == "pageLayout.background"), "PGB must journal pageLayout.background");
-}
-
-#[test]
 fn keytip_pi_() {
     let mut h = harness(blank());
     sequence(&mut h, "PI", false);
@@ -1579,41 +1446,6 @@ fn keytip_psz_() {
     let mut h = harness(blank());
     sequence(&mut h, "PSZ", false);
     assert!(h.state().session.journal.iter().any(|(id, _)| id == "pageLayout.size"), "PSZ must journal pageLayout.size");
-}
-
-#[test]
-fn keytip_ptc_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "PTC", false);
-    assert!(h.state().session.journal.iter().any(|(id, _)| id == "pageLayout.themeColors"), "PTC must journal pageLayout.themeColors");
-}
-
-#[test]
-fn keytip_pte_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "PTE", false);
-    assert!(h.state().session.journal.iter().any(|(id, _)| id == "pageLayout.themeEffects"), "PTE must journal pageLayout.themeEffects");
-}
-
-#[test]
-fn keytip_ptf_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "PTF", false);
-    assert!(h.state().session.journal.iter().any(|(id, _)| id == "pageLayout.themeFonts"), "PTF must journal pageLayout.themeFonts");
-}
-
-#[test]
-fn keytip_pth_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "PTH", false);
-    assert_eq!(h.state().keytips.prefix(), Some("PTH"), "PTH must stay armed waiting for more input");
-}
-
-#[test]
-fn keytip_pthb_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "PTHB", false);
-    assert!(h.state().session.journal.iter().any(|(id, _)| id == "pageLayout.theme"), "PTHB must journal pageLayout.theme");
 }
 
 #[test]
@@ -1936,27 +1768,6 @@ fn keytip_ae_() {
 }
 
 #[test]
-fn keytip_af1_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "AF1", false);
-    assert_eq!(h.state().keytips.prefix(), Some("AF1"), "AF1 must stay armed waiting for more input");
-}
-
-#[test]
-fn keytip_af1c_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "AF1C", false);
-    assert!(h.state().session.journal.iter().any(|(id, _)| id == "insert.picture"), "AF1C must journal insert.picture");
-}
-
-#[test]
-fn keytip_af1p_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "AF1P", false);
-    assert!(h.state().session.journal.iter().any(|(id, _)| id == "insert.picture"), "AF1P must journal insert.picture");
-}
-
-#[test]
 fn keytip_afa_() {
     let mut h = harness(blank());
     sequence(&mut h, "AFA", false);
@@ -1981,13 +1792,6 @@ fn keytip_afe_() {
     assert!(h.state().message.is_none(), "AFE must not open a message box");
     assert!(h.state().toast.is_none(), "AFE must not raise a toast");
     assert!(h.state().session.journal.is_empty(), "AFE must not journal");
-}
-
-#[test]
-fn keytip_aff_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "AFF", false);
-    assert!(h.state().message.is_some() || h.state().toast.is_some(), "AFF must invoke edit.flashFill and surface its missing-params error");
 }
 
 #[test]
@@ -2470,13 +2274,6 @@ fn keytip_rrs_() {
 }
 
 #[test]
-fn keytip_rs_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "RS", false);
-    assert!(h.state().dialog.is_some(), "RS must open the spelling dialog");
-}
-
-#[test]
 fn keytip_rtn_() {
     let mut h = harness(blank());
     sequence(&mut h, "RTN", false);
@@ -2566,27 +2363,6 @@ fn keytip_wl_() {
     let mut h = harness(blank());
     sequence(&mut h, "WL", false);
     assert!(h.state().session.journal.iter().any(|(id, _)| id == "view.normal"), "WL must journal view.normal");
-}
-
-#[test]
-fn keytip_wm_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "WM", false);
-    assert_eq!(h.state().keytips.prefix(), Some("WM"), "WM must stay armed waiting for more input");
-}
-
-#[test]
-fn keytip_wmr_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "WMR", false);
-    assert!(h.state().dialog.is_some(), "WMR must open the recordMacro dialog");
-}
-
-#[test]
-fn keytip_wmv_() {
-    let mut h = harness(blank());
-    sequence(&mut h, "WMV", false);
-    assert!(h.state().dialog.is_some(), "WMV must open the macros dialog");
 }
 
 #[test]
@@ -3096,7 +2872,7 @@ fn keytip_q_() {
 
 #[test]
 fn generated_test_count_matches_the_table() {
-    const EXPECTED: usize = 414;
+    const EXPECTED: usize = 382;
     assert_eq!(gridcraft_ui_egui::keytips::keytip_table::SEQUENCES.len(), EXPECTED);
 }
 

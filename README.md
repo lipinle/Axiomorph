@@ -1,35 +1,33 @@
-<p align="center"><img src="https://raw.githubusercontent.com/lipinle/Axiomorph/c3227fda82352d8d38412ac911148401f3f1c3e3/assets/app-icon/axiomorph.png" width="112" alt="Axiomorph icon"></p>
+<p align="center"><img src="assets/app-icon/axiomorph.png" width="112" alt="Axiomorph icon"></p>
 
 # Axiomorph
 
-**Scientific spreadsheet and tensor computing.**
+**A scientific spreadsheet for numerical mathematics and multidimensional data.**
 
-Axiomorph combines a familiar spreadsheet interface with a Rust numerical engine. A cell can represent an entire multidimensional tensor rather than just an individual number.
+Axiomorph combines a familiar spreadsheet interface with an immutable CPU tensor engine written in Rust. A cell can hold a complete Float64 tensor, rather than forcing every element into a separate spreadsheet cell. Based on GridCraft, independently maintained.
 
-[Try the preview](#try-the-linux-preview) · [Active development](https://github.com/lipinle/Axiomorph/tree/automation/axiomorph-24h) · [Roadmap](ROADMAP.md) · [Documentation](https://github.com/lipinle/Axiomorph/blob/automation/axiomorph-24h/docs/README.md) · [Issues](https://github.com/lipinle/Axiomorph/issues)
+[Get the preview](#try-the-linux-preview) · [Features](#features) · [Examples](#quick-examples) · [Roadmap](ROADMAP.md) · [Documentation](docs/README.md) · [Issues](https://github.com/lipinle/Axiomorph/issues)
 
-> **Development preview — 0.20.0, Linux x86_64 first.** The default `main` branch is an older baseline; this page describes the active development branch, `automation/axiomorph-24h`. No official Alpha or Stable release has been published.
+> **Status: 0.20.0 development preview, Linux x86_64 first.** The earlier candidate passed all 20 validation shards cumulatively. The 19 additional tensor functions passed their five targeted checks on [3ba66c5](https://github.com/lipinle/Axiomorph/actions/runs/46898191522). The available AppImage predates those additions. No official Alpha or Stable release has been published. The reviewed development source is now synchronized with `main`; further work continues on the development branch.
 
-## What Axiomorph offers
+## Features
 
-| Area | Capability in the development branch |
+| Area | What you can do |
 | --- | --- |
-| Spreadsheet | Formulas, charts, tables, statistical and financial calculations, Solver and Goal Seek |
-| Tensor cells | Dense finite Float64 tensors, up to 16 dimensions and 8,388,608 elements each |
-| Linear algebra | Matrix products, LU solve, QR, SVD, determinant, inverse, numerical rank and condition diagnostics |
-| Scientific computation | Explicit and implicit einsum, broadcasting, slicing, elementwise operations and reductions |
-| Tensor Explorer | Paged multidimensional values, heatmaps, histogram and row/column profiles |
-| Workspaces | Explicit links between up to three participating open workbooks |
-| Data formats | Native JSON, NPY/NPZ, and independent numeric snapshots to XLSX/CSV/TSV/HTML |
-| Runtime | Local CPU computation, immutable shared buffers, bounded work and reachability-based GC |
-
-The latest source adds Cholesky, pseudoinverse and other functions, bringing the Tensor worksheet library to **49 functions**. All five targeted validation shards for those additions passed ([3ba66c5](https://github.com/lipinle/Axiomorph/actions/runs/46898191522)). The available AppImage is the earlier 30-function preview.
+| Spreadsheet | Worksheets, ordinary formulas, tables, charts, statistics, financial functions, Solver and Goal Seek |
+| Tensor cells | Dense finite Float64 data, up to rank 16 and 8,388,608 elements per tensor |
+| Numerical mathematics | Matrix products, LU solve, QR, SVD, determinant, inverse, rank, condition diagnostics, explicit/implicit einsum |
+| New validated source | Cholesky, pseudoinverse, identity, diagonal, trace, extrema, flattening and unary functions; 49 tensor worksheet functions in total |
+| Explorer | Paged slices, heatmaps, histograms, row/column profiles and explicit full-data statistics |
+| Workspaces | Explicit tensor links between up to three participating open workbooks |
+| Interchange | NPY/NPZ import/export, native JSON persistence, numeric snapshots to XLSX/CSV/TSV/HTML |
+| Engine | Rust, ndarray, faer and Rayon; immutable shared buffers and bounded CPU work |
 
 ## Try the Linux preview
 
-**[Download the Linux x86_64 preview ZIP](https://github.com/lipinle/Axiomorph/actions/runs/46881209588/artifacts/15603549096)** (53 MB; GitHub sign-in may be required; expires 2026-12-09 12:40 UTC).
+[Download the tested Linux x86_64 preview ZIP](https://github.com/lipinle/Axiomorph/actions/runs/46881209588/artifacts/15603549096) (53 MB; GitHub sign-in may be needed; expires 2026-12-09 12:40 UTC). It contains the AppImage and `SHA256SUMS`. This package is from commit `b86f962`, with 30 tensor worksheet functions.
 
-Extract the ZIP and run from the extracted directory:
+Extract the ZIP, open a terminal in its directory, and run:
 
 ```sh
 sha256sum -c SHA256SUMS
@@ -37,35 +35,45 @@ chmod +x Axiomorph-0.20.0-linux-x86_64.AppImage
 ./Axiomorph-0.20.0-linux-x86_64.AppImage
 ```
 
-If FUSE is unavailable, use `--appimage-extract-and-run`. This is a temporary Actions artifact from commit `b86f962`, not an official release. Linux Mint startup, large tensor creation and summation were tested by the maintainer. Use disposable files while manual acceptance continues.
+If FUSE is unavailable, try the AppImage with `--appimage-extract-and-run`. Use disposable workbooks. The maintainer has successfully launched this preview on Linux Mint and tested tensor creation and summation. GUI acceptance, native JSON save/reopen, interchange and long-running memory behavior still require broader testing. No automatic installer or cross-platform compatibility guarantee.
 
-## Quick example
+## Quick examples
 
-Enter a diagonal matrix in A1:B2 with diagonal values 3 and 4 and zeros elsewhere. In D1 enter `=TENSOR(A1:B2)`.
+Enter 3, 0, 0, 4 in A1:B2 as a diagonal matrix. Put `=TENSOR(A1:B2)` in D1.
 
 | Formula | Expected result |
 | --- | --- |
 | `=TENSOR.SHAPE(D1)` | 2,2 |
 | `=TENSOR.NORM(D1)` | 5 |
 | `=TENSOR.DET(D1)` | 12 |
+| `=TENSOR.GET(TENSOR.SVD(D1,"S"),1)` | 4 |
+| `=TENSOR.RCOND(D1)` | 0.75 |
 | `=TENSOR.GET(TENSOR.EINSUM("ii",D1))` | 7 |
 
-Save live tensors using native JSON. Export numeric snapshots when you need Excel interoperability; Excel does not evaluate custom TENSOR formulas.
+Select a tensor cell and open Tensor Explorer to inspect its values. AXT2 is an internal workbook-local reference, not an ordinary number. Save a workbook with live tensors as native JSON. For Excel, export independent numeric values or convert a bounded slice to ordinary cells; Excel does not implement custom TENSOR functions.
 
-## Development and limitations
+## Limits and safety
 
-Use the [active development branch](https://github.com/lipinle/Axiomorph/tree/automation/axiomorph-24h) to build the current source:
+- CPU only; finite Float64, nonempty axes, no complex tensors.
+- At most 64 MiB of raw data per tensor, 256 MiB of logical payload and 256 objects per workbook pool. Undo history, other workbooks and temporary allocations have separate lifetimes; these are not global RAM caps.
+- Bounded computation and input validation; no guarantee of accuracy for ill-conditioned matrices.
+- NPY/NPZ interchange is restricted to supported finite Float64 arrays; no arbitrary Python execution by the codec.
+- Eigen decomposition, dedicated calculus, FFT, sparse tensors and ODE solvers remain future work.
+- Linux preview only. Inherited platform packaging, upstream release pipelines and external updater feeds are not supported Axiomorph release paths.
+
+## Build from source
+
+Build the current main-branch source (use `automation/axiomorph-24h` for ongoing development):
 
 ```sh
-git clone --branch automation/axiomorph-24h https://github.com/lipinle/Axiomorph.git
+git clone https://github.com/lipinle/Axiomorph.git
 cd Axiomorph
 cargo build --locked --release -p gridcraft
+./target/release/gridcraft --version
 ./target/release/gridcraft
 ```
 
-The package name `gridcraft` is retained internally. See the [development README](https://github.com/lipinle/Axiomorph/blob/automation/axiomorph-24h/README.md) for Rust/native library requirements, current status and full limits.
-
-The preview is CPU-only and supports finite Float64 tensors. Limits are per tensor and workbook, not a process-wide RAM cap. Eigen decomposition, dedicated numerical calculus, FFT, sparse/complex tensors and ODE solvers remain future work. Windows, macOS and web packages are not qualified Axiomorph release targets.
+Rust 1.95+ is declared by the workspace; the recent CI used Rust 1.100.0. Native Linux development libraries are listed in [Batch Validation](.github/workflows/axiomorph-batch.yml). Internal package names remain `gridcraft` for compatibility. See [release and package instructions](docs/releasing.md) and [tensor API](crates/tensor/README.md).
 
 ## License and credits
 

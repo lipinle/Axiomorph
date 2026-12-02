@@ -5,10 +5,10 @@ use gridcraft_ui_egui::{Inbox, Services, SheetApp};
 use wasm_bindgen::JsCast as _;
 use wasm_bindgen::JsValue;
 
-const CANVAS_ID: &str = "gridcraft_canvas";
-const LOADING_ID: &str = "gridcraft_loading";
+const CANVAS_ID: &str = "axiomorph_canvas";
+const LOADING_ID: &str = "axiomorph_loading";
 
-/// Starts the eframe web runner for the GridCraft canvas. It adjusts the WebGPU device limits to the adapter's, optionally selects the WebGL backend from the query string, and builds the shell with the requested sample or host bridge, browser language rules, stored preferences and the loading/error page state.
+/// Starts the eframe web runner for the Axiomorph canvas. It adjusts the WebGPU device limits to the adapter's, optionally selects the WebGL backend from the query string, and builds the shell with the requested sample or host bridge, browser language rules, stored preferences and the loading/error page state.
 pub fn start() {
     eframe::WebLogger::init(log::LevelFilter::Info).ok();
     wasm_bindgen_futures::spawn_local(async {
@@ -37,10 +37,10 @@ pub fn start() {
         {
             create.instance_descriptor.backends = eframe::wgpu::Backends::GL;
         }
-        // Host modes (`craft-web-host`): `?host=parent`, a same-origin page framing GridCraft (such
+        // Host modes (`craft-web-host`): `?host=parent`, a same-origin page framing Axiomorph (such
         // as a Nextcloud app), opens workbooks in it and stores what it saves (`host`). Unframed
         // there is no parent, so that URL on its own stays the normal app with downloads.
-        // `data-host="page"` on the canvas opts a page in instead: it runs GridCraft in its own
+        // `data-host="page"` on the canvas opts a page in instead: it runs Axiomorph in its own
         // document and talks over DOM `CustomEvent`s on the canvas.
         let bridge = crate::host::Bridge::detect(&canvas);
         let app_bridge = bridge.clone();
@@ -111,7 +111,7 @@ pub fn start() {
         if let Some(el) = document.get_element_by_id(LOADING_ID) {
             match result {
                 Ok(()) => el.remove(),
-                Err(e) => el.set_inner_html(&format!("<p>GridCraft failed to start: {e:?}</p><p>A browser with WebGPU or WebGL2 is required.</p>")),
+                Err(e) => el.set_inner_html(&format!("<p>Axiomorph failed to start: {e:?}</p><p>A browser with WebGPU or WebGL2 is required.</p>")),
             }
         }
     });
