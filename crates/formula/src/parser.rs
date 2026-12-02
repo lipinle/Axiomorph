@@ -45,6 +45,11 @@ pub fn parse_closing_parens<T>(src: &str, parse: impl Fn(&str) -> Result<T, Pars
         Ok(parsed) => return Ok(parsed),
         Err(e) => e,
     };
+    // Do not clone or repeatedly parse text already over the length limit.
+    let body = src.strip_prefix('=').unwrap_or(src);
+    if body.len() > MAX_FORMULA_LEN && body.chars().count() > MAX_FORMULA_LEN {
+        return Err(typed);
+    }
     let mut text = src.to_string();
     for _ in 0..MAX_CLOSED_PARENS {
         text.push(')');
@@ -416,6 +421,9 @@ impl Parser {
             return Ok(args);
         }
         loop {
+            if args.len() == 255 {
+                return Err(self.err("too many arguments"));
+            }
             let a = match self.peek() {
                 Tok::Comma | Tok::RParen => Expr::Missing,
                 _ => self.expr(0, false)?,
@@ -426,9 +434,6 @@ impl Parser {
                 Tok::RParen => break,
                 t => return Err(self.err(format!("expected `,` or `)`, found {}", describe(&t)))),
             }
-        }
-        if args.len() > 255 {
-            return Err(self.err("too many arguments"));
         }
         Ok(args)
     }

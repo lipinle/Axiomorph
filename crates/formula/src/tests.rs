@@ -838,3 +838,17 @@ fn wrappers_stacked_across_levels_are_bounded_as_a_whole() {
     assert!(parse(&format!("{}1{}", "(".repeat(200), ")".repeat(200))).is_ok());
     assert!(parse(&format!("={}", vec!["A1%"; 100].join("+"))).is_ok(), "siblings are not stacked");
 }
+
+#[test]
+fn oversized_formula_is_not_retried_and_argument_limit_is_preserved() {
+    let input = format!("={}", "é".repeat(crate::MAX_FORMULA_LEN + 1));
+    let attempts = std::cell::Cell::new(0);
+    let result = crate::parse_closing_parens(&input, |s| {
+        attempts.set(attempts.get() + 1);
+        parse(s)
+    });
+    assert!(result.is_err());
+    assert_eq!(attempts.get(), 1);
+    assert!(parse(&format!("SUM({})", vec!["1"; 255].join(","))).is_ok());
+    assert!(parse(&format!("SUM({})", vec!["1"; 256].join(","))).is_err());
+}

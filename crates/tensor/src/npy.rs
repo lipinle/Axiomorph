@@ -219,6 +219,9 @@ fn decode_npz_limited(bytes: &[u8], mut remaining: usize) -> Result<Vec<(String,
     if archive.len() != entries {
         return Err(invalid());
     }
+    // Require matching local and central headers before decoding any payload.
+    // See RUSTSEC-2026-0548.
+    archive.validate_header_consistency().map_err(|_| invalid())?;
     let mut tensors: Vec<(String, Tensor)> = Vec::with_capacity(entries);
     for i in 0..entries {
         let mut entry = archive.by_index(i).map_err(|_| invalid())?;
@@ -415,6 +418,38 @@ mod tests {
         let decoded = decode_npz_limited(&bytes, 1027).unwrap();
         assert_eq!(decoded[0].1.buffer().values()[1024].to_bits(), (-0.0_f64).to_bits());
         assert_eq!(decoded[1].1.buffer().values()[1].to_bits(), 1);
+    }
+
+    #[test]
+    fn numpy_zip64_local_header_golden_and_mutations() {
+        // NumPy 2.3.5: np.savez(BytesIO(), sample=np.array([[-0., 1.5]], dtype='>f8')).
+        // Even this small stored entry uses ZIP64 local sizes.
+        let hex = concat!(
+            "504b03042d000000000000002100771866f5ffffffffffffffff0a00140073616d706c652e6e7079",
+            "0100100090000000000000009000000000000000934e554d5059010076007b276465736372273a20",
+            "273e6638272c2027666f727472616e5f6f72646572273a2046616c73652c20277368617065273a20",
+            "28312c2032292c207d20202020202020202020202020202020202020202020202020202020202020",
+            "2020202020202020202020202020202020202020202020202020200a80000000000000003ff80000",
+            "00000000504b01022d032d000000000000002100771866f590000000900000000a00000000000000",
+            "0000000080010000000073616d706c652e6e7079504b0506000000000100010038000000cc000000",
+            "0000",
+        );
+        let bytes: Vec<u8> = hex.as_bytes().chunks_exact(2).map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap()).collect();
+        let decoded = decode_npz(&bytes).unwrap();
+        assert_eq!(decoded.len(), 1);
+        assert_eq!(decoded[0].0, "sample");
+        assert_eq!(decoded[0].1.shape(), &[1, 2]);
+        assert_eq!(decoded[0].1.values()[0].to_bits(), (-0.0_f64).to_bits());
+        assert_eq!(decoded[0].1.values()[1], 1.5);
+        for end in 0..bytes.len() {
+            assert!(decode_npz(&bytes[..end]).is_err());
+        }
+        // Change only the local name, only the local CRC, or only the stored payload.
+        for offset in [30, 14, 203] {
+            let mut changed = bytes.clone();
+            changed[offset] ^= 1;
+            assert!(decode_npz(&changed).is_err());
+        }
     }
 
     #[test]
