@@ -111,6 +111,11 @@ pub(super) fn display_text(
     {
         return (format!("={}", f.text), None, false, None);
     }
+    if let Some(tensor) = v.as_text().and_then(|key| wb.tensors.get(key)) {
+        let shape = tensor.shape();
+        let dims = if shape.is_empty() { "scalar".to_owned() } else { shape.iter().map(usize::to_string).collect::<Vec<_>>().join("×") };
+        return (format!("Tensor [{dims}]"), None, false, None);
+    }
     if !sh.show_zeros && v.as_f64() == Some(0.0) {
         return (String::new(), None, false, None);
     }

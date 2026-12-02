@@ -802,7 +802,7 @@ fn saving_asks_before_it_drops_a_print_exclusion() {
     // The other format keeps the mark and becomes the workbook's file.
     h.state_mut().run_or_alert("file.save", serde_json::json!({}));
     h.run_steps(3);
-    click(&mut h, "Save as GridCraft Workbook…");
+    click(&mut h, "Save as Axiomorph Workbook…");
     assert_eq!(dialog(&h), None);
     let d = h.state().session.active().unwrap();
     assert!(!d.is_dirty() && d.path.as_deref() == Some(kept.as_str()));
@@ -1010,7 +1010,7 @@ fn closing_goes_on_after_a_second_save_loss_question() {
     let mut h = marked_after_saving(Services { pick_save: Some(Box::new(move |_| Some(target.clone()))), ..Default::default() }, &at("Book.xlsx"));
     request_window_close(&mut h);
     click_commands(&mut h, "Save");
-    let sent = click_commands(&mut h, "Save as GridCraft Workbook…");
+    let sent = click_commands(&mut h, "Save as Axiomorph Workbook…");
     assert!(!sent.contains(&egui::ViewportCommand::Close), "an .xlsx was picked: asked again");
     assert_eq!(dialog(&h).as_deref(), Some("saveLoss"));
     let sent = click_commands(&mut h, "Save Anyway");
@@ -1044,7 +1044,7 @@ fn a_download_asks_before_it_drops_a_print_exclusion() {
     let sink = got.clone();
     let mut h = harness(Services { download: Some(Box::new(move |name, _| sink.lock().unwrap().push(name.to_string()))), ..Default::default() });
     h.state_mut().run("pageLayout.pageSetup", serde_json::json!({"excluded": true})).unwrap();
-    for (answer, kind) in [("Cancel", None), ("Save as GridCraft Workbook…", Some(".json")), ("Save Anyway", Some(".xlsx"))] {
+    for (answer, kind) in [("Cancel", None), ("Save as Axiomorph Workbook…", Some(".json")), ("Save Anyway", Some(".xlsx"))] {
         h.state_mut().run_or_alert("file.save", serde_json::json!({}));
         h.run_steps(3);
         assert_eq!(dialog(&h).as_deref(), Some("saveLoss"));
@@ -1053,4 +1053,35 @@ fn a_download_asks_before_it_drops_a_print_exclusion() {
         let names = std::mem::take(&mut *got.lock().unwrap());
         assert_eq!((names.len(), names.first().map(|n| n.ends_with(kind.unwrap_or_default()))), (usize::from(kind.is_some()), kind.map(|_| true)));
     }
+}
+
+#[test]
+fn tensor_save_as_defaults_to_native_json_and_keeps_payloads() {
+    let dir = std::env::temp_dir().join(format!("axiomorph-tensor-save-as-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let target = dir.join("Tensor");
+    let asked = Arc::new(Mutex::new(Vec::<String>::new()));
+    let capture = asked.clone();
+    let mut h = harness(Services {
+        pick_save: Some(Box::new(move |suggested| {
+            capture.lock().unwrap().push(suggested.to_string());
+            Some(target.to_string_lossy().into_owned())
+        })),
+        ..Default::default()
+    });
+    h.state_mut().run("cell.set", serde_json::json!({"cell": "A1", "input": "=TENSOR.FULL(\"2,2\", 3)"})).unwrap();
+    assert!(!h.state().session.active().unwrap().wb.tensors.is_empty());
+    choose(&mut h, "Save As");
+    assert_eq!(h.state().backstage.as_ref().unwrap().save_format, "json");
+    click(&mut h, "Browse…");
+    assert!(asked.lock().unwrap().first().is_some_and(|name| name.ends_with(".json")));
+    let path = dir.join("Tensor.json");
+    let bytes = std::fs::read(&path).unwrap();
+    let (wb, _) = gridcraft_engine::io::open_bytes("Tensor.json", &bytes).unwrap();
+    let value = wb.sheet(0).unwrap().value(CellRef::new(0, 0));
+    let tensor = wb.tensors.get(value.as_text().unwrap()).unwrap();
+    assert_eq!(tensor.shape(), &[2, 2]);
+    assert_eq!(tensor.values(), &[3.0; 4]);
+    assert!(!h.state().session.active().unwrap().is_dirty());
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -124,7 +124,21 @@ impl SheetApp {
         r
     }
 
+    pub(crate) fn native_save_required(&self) -> bool {
+        self.session.active().is_some_and(|d| !d.wb.tensors.is_empty() || !d.wb.tensor_links.is_empty())
+    }
+
     pub fn run_or_alert(&mut self, id: &str, params: Json) {
+        // Saving a tensor workbook to its former CSV/XLSX path cannot preserve it.
+        // Ask for a native destination instead of offering an impossible save.
+        if id == "file.save" && params.get("path").is_none() && self.native_save_required()
+            && self.session.active().and_then(|d| d.path.as_deref()).is_none_or(|p| {
+                std::path::Path::new(p).extension().and_then(|x| x.to_str()).is_none_or(|x| !x.eq_ignore_ascii_case("json"))
+            })
+        {
+            self.open_dialog("saveAs", json!({"format": "json"}));
+            return;
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if self.background_edits_enabled && matches!(id, "formulas.calculateNow" | "formulas.calculateSheet") {
             // Repeating F9 also cancels a job, even if the status UI is not visible.
@@ -214,7 +228,7 @@ impl SheetApp {
         if e.contains("is not available right now") {
             self.toast = Some((e, now_ms()));
         } else {
-            self.message = Some(("GridCraft".into(), clean_error(&e)));
+            self.message = Some(("Axiomorph".into(), clean_error(&e)));
         }
     }
 
@@ -413,7 +427,7 @@ impl SheetApp {
         for req in self.session.take_ui_requests() {
             match req {
                 UiRequest::Dialog(name, params) => self.open_dialog(&name, params),
-                UiRequest::Message(m) => self.message = Some(("GridCraft".into(), m)),
+                UiRequest::Message(m) => self.message = Some(("Axiomorph".into(), m)),
                 UiRequest::EditCell(text) => {
                     let text = text.map(|text| {
                         self.session
@@ -492,14 +506,21 @@ impl SheetApp {
                 }
             }
             "saveAs" => {
-                let suggested = self.session.active().map(|d| d.display_title()).unwrap_or_else(|| "Book1".into());
+                let title = self.session.active().map(|d| d.display_title()).unwrap_or_else(|| "Book1".into());
+                let native = params.get("format").and_then(Json::as_str) == Some("json") || self.native_save_required();
+                let ext = if native { "json" } else { "xlsx" };
+                let suggested = if native { std::path::Path::new(&title).with_extension(ext).to_string_lossy().into_owned() } else { title };
                 if let Some(pick) = &self.services.pick_save {
                     if let Some(path) = pick(&suggested) {
-                        let path = if std::path::Path::new(&path).extension().is_none() { format!("{path}.xlsx") } else { path };
-                        self.run_or_alert("file.save", json!({"path": path}));
+                        let path = if std::path::Path::new(&path).extension().is_none() { format!("{path}.{ext}") } else { path };
+                        if native && std::path::Path::new(&path).extension().and_then(|x| x.to_str()).is_none_or(|x| !x.eq_ignore_ascii_case("json")) {
+                            self.alert("Choose a .json filename to preserve native tensor data.".into());
+                        } else {
+                            self.run_or_alert("file.save", json!({"path": path}));
+                        }
                     }
-                } else if self.services.download.is_some() && !self.hold_save(SaveRequest::Download) {
-                    self.download_workbook("xlsx");
+                } else if self.services.download.is_some() && (native || !self.hold_save(SaveRequest::Download)) {
+                    self.download_workbook(ext);
                 }
             }
             // The notice AutoSave holds back with: Save asks what the notice says.
@@ -544,9 +565,21 @@ impl SheetApp {
         if !self.commit_edit(0, 0, false, false) {
             return;
         }
+        let native = self.native_save_required();
         match &mut self.backstage {
-            Some(b) => b.page = page,
-            None => self.backstage = Some(backstage::Backstage::new(page)),
+            Some(b) => {
+                if page == backstage::Page::SaveAs && b.page != page && native {
+                    b.save_format = "json";
+                }
+                b.page = page;
+            }
+            None => {
+                let mut b = backstage::Backstage::new(page);
+                if native {
+                    b.save_format = "json";
+                }
+                self.backstage = Some(b);
+            }
         }
     }
 }

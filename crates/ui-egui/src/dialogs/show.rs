@@ -399,7 +399,7 @@ pub fn show(app: &mut SheetApp, ctx: &egui::Context) {
                         for (label, answer) in [
                             ("Cancel", crate::SaveLossAnswer::Cancel),
                             ("Save Anyway", crate::SaveLossAnswer::Anyway),
-                            ("Save as GridCraft Workbook…", crate::SaveLossAnswer::Json),
+                            ("Save as Axiomorph Workbook…", crate::SaveLossAnswer::Json),
                         ] {
                             if ui.button(lang.tr(label)).clicked() && pending.clone().is_none_or(|p| app.answer_save_loss(answer, p, ui.ctx())) {
                                 open = false;
