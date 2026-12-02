@@ -126,7 +126,7 @@ impl SheetApp {
 
     pub fn run_or_alert(&mut self, id: &str, params: Json) {
         #[cfg(not(target_arch = "wasm32"))]
-        if matches!(id, "formulas.calculateNow" | "formulas.calculateSheet") {
+        if self.background_edits_enabled && matches!(id, "formulas.calculateNow" | "formulas.calculateSheet") {
             // Repeating F9 also cancels a job, even if the status UI is not visible.
             if self.background_calc.is_running() {
                 self.background_calc.cancel();
