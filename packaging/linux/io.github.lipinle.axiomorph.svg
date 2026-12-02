@@ -1,7 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect x="4" y="4" width="120" height="120" rx="22" fill="#142738"/>
-  <path d="M23 93 64 26 105 93M43 70h42" stroke="#91dce5" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <circle cx="64" cy="26" r="5" fill="#f5cf76"/>
-  <circle cx="23" cy="93" r="5" fill="#f5cf76"/>
-  <circle cx="105" cy="93" r="5" fill="#f5cf76"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Axiomorph">
+  <defs>
+    <linearGradient id="left" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f5f8ff"/><stop offset="1" stop-color="#9da9ed"/></linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#c9d6ff"/><stop offset="1" stop-color="#7955de"/></linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="25" fill="#111b30" stroke="#3b4c70" stroke-width="1.5"/>
+  <path d="M64 17 17 101H34L64 46Z" fill="url(#left)"/>
+  <path d="M64 17 111 101H94L64 46Z" fill="url(#right)"/>
+  <path d="M64 65 84 76 64 87 44 76Z" fill="#96edf7"/>
+  <path d="M44 76 64 87V110L44 99Z" fill="#28bbcf"/>
+  <path d="M64 87 84 76V99L64 110Z" fill="#8d72e9"/>
+  <path d="M54 70.5 74 81.5 74 104.5M74 70.5 54 81.5 54 104.5M44 87.5 64 98.5 84 87.5" fill="none" stroke="#111b30" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M64 65 84 76V99L64 110 44 99V76Z M44 76 64 87 84 76 M64 87V110" fill="none" stroke="#111b30" stroke-width="2" stroke-linejoin="round"/>
 </svg>

@@ -1,6 +1,6 @@
 # Axiomorph application artwork
 
-The Linux preview uses original geometric Axiomorph artwork: [canonical SVG](../../packaging/linux/io.github.lipinle.axiomorph.svg) and the 128px runtime raster [axiomorph.png](axiomorph.png). The Linux app identity is `io.github.lipinle.axiomorph`. The dark navy, cyan and amber motif is separate from the inherited GridCraft ledger icon.
+The Linux preview uses redesigned geometric Axiomorph artwork: [canonical SVG](../../packaging/linux/io.github.lipinle.axiomorph.svg) and the 128px runtime raster [axiomorph.png](axiomorph.png). The Linux app identity is `io.github.lipinle.axiomorph`. The navy tile, silver-violet monogram and cyan-violet subdivided tensor cube form the independent Axiomorph identity. The canonical SVG scales to application icons; the 128 px PNG is rendered from it.
 
 The historical icon documentation below describes inherited compatibility assets, not the current Linux preview identity. Other platform resource files still require a separate migration. Do not regenerate the preview from the legacy GridCraft masters.
 
