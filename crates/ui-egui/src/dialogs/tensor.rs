@@ -332,11 +332,8 @@ fn show_workspace_links(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, sources
             ui.label("No saved tensor links.");
         }
         for link in links {
-            let origin = link["sourceDoc"]
-                .as_u64()
-                .and_then(|id| sources.iter().find(|x| x.0 == id))
-                .map(|x| x.1.as_str())
-                .unwrap_or("Disconnected source");
+            let origin =
+                link["sourceDoc"].as_u64().and_then(|id| sources.iter().find(|x| x.0 == id)).map(|x| x.1.as_str()).unwrap_or("Disconnected source");
             if workspace_link_row(app, ui, link, origin, source, replace_source) {
                 set(d, "replaceSource", json!(false));
             }

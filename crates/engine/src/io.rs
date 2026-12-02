@@ -515,9 +515,10 @@ pub fn save_bytes(wb: &Workbook, path: &str) -> Result<Vec<u8>> {
 
 fn valid_tensor_link_metadata(wb: &Workbook) -> bool {
     wb.valid_tensor_links()
-        && wb.tensor_links.iter().all(|r| {
-            r.snapshot.as_text().is_some_and(|key| wb.tensors.get(key).is_some() || gridcraft_functions::valid_tensor_payload(key))
-        })
+        && wb
+            .tensor_links
+            .iter()
+            .all(|r| r.snapshot.as_text().is_some_and(|key| wb.tensors.get(key).is_some() || gridcraft_functions::valid_tensor_payload(key)))
 }
 
 /// Encodes a workbook as `kind`, whatever `path`'s extension says.

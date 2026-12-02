@@ -191,11 +191,7 @@ fn links(s: &mut Session, _: &Json) -> Result<Json> {
             .iter()
             .map(|r| {
                 let bound = binding(s, d.uid, r);
-                let state = if !record_matches(d, r) {
-                    "destination_changed"
-                } else {
-                    bound.map_or("reconnect_required", |l| status(s, l, 0))
-                };
+                let state = if !record_matches(d, r) { "destination_changed" } else { bound.map_or("reconnect_required", |l| status(s, l, 0)) };
                 json!({
                     "name":r.alias,"sourceDoc":bound.map(|l|l.source_doc),"sourcePath":r.source_path,
                     "sourceSheet":r.source_sheet,"sourceCell":r.source_cell.a1(),
@@ -261,9 +257,10 @@ fn connect(s: &mut Session, p: &Json) -> Result<Json> {
     ensure_destination(d, si, target_cell, true)?;
     if d.wb.names.iter().any(|n| n.name.eq_ignore_ascii_case(&alias))
         || d.wb.table(&alias).is_some()
-        || d.wb.tensor_links.iter().any(|r| {
-            r.alias.eq_ignore_ascii_case(&alias) || (r.target_sheet.eq_ignore_ascii_case(target_sheet) && r.target_cell == target_cell)
-        })
+        || d.wb
+            .tensor_links
+            .iter()
+            .any(|r| r.alias.eq_ignore_ascii_case(&alias) || (r.target_sheet.eq_ignore_ascii_case(target_sheet) && r.target_cell == target_cell))
     {
         return Err(error("Name or destination is already used"));
     }
@@ -437,15 +434,13 @@ impl RefreshPlan {
 
     pub(crate) fn current(&self, s: &Session) -> bool {
         let r = &self.link.record;
-        let ready = doc(s, self.link.target_doc).is_some_and(|d| {
-            d.wb.sheet_index(&r.target_sheet).is_some_and(|si| ensure_destination(d, si, r.target_cell, false).is_ok())
-        });
+        let ready = doc(s, self.link.target_doc)
+            .is_some_and(|d| d.wb.sheet_index(&r.target_sheet).is_some_and(|si| ensure_destination(d, si, r.target_cell, false).is_ok()));
         ready
             && s.tensor_links.contains(&self.link)
             && status(s, &self.link, 0) == "stale"
-            && doc(s, self.link.source_doc).is_some_and(|d| {
-                d.revision == self.source_revision && Arc::ptr_eq(&d.wb, &self.source_wb) && d.wb.tensors == self.source_tensors
-            })
+            && doc(s, self.link.source_doc)
+                .is_some_and(|d| d.revision == self.source_revision && Arc::ptr_eq(&d.wb, &self.source_wb) && d.wb.tensors == self.source_tensors)
             && source(s, &self.link).is_ok_and(|v| v == self.value)
     }
 
