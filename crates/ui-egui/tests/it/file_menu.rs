@@ -1110,3 +1110,24 @@ fn native_save_as_includes_a_pending_tensor_formula() {
     assert!(!h.state().session.active().unwrap().is_dirty());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn save_as_never_overwrites_an_unconfirmed_appended_extension_target() {
+    let dir = std::env::temp_dir().join(format!("axiomorph-save-extension-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let full = dir.join("Tensor.json");
+    std::fs::write(&full, b"existing data").unwrap();
+    let target = dir.join("Tensor");
+    let mut h = harness(Services {
+        pick_save: Some(Box::new(move |_| Some(target.to_string_lossy().into_owned()))),
+        ..Default::default()
+    });
+    h.state_mut().run("cell.set", serde_json::json!({"cell": "A1", "input": "=TENSOR(3)"})).unwrap();
+    choose(&mut h, "Save As");
+    click(&mut h, "Browse…");
+    assert_eq!(std::fs::read(&full).unwrap(), b"existing data");
+    assert!(h.state().session.active().unwrap().is_dirty());
+    assert_eq!(page(&h), Some("saveAs"));
+    assert!(h.state().message.as_ref().is_some_and(|(_, m)| m.contains("full filename")));
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -266,8 +266,8 @@ pub fn show(app: &mut SheetApp, ui: &mut Ui) {
         out.close = true;
     }
     if let Some(page) = out.page {
-        if page == Page::SaveAs && bs.page != Page::SaveAs && app.native_save_required() {
-            bs.save_format = "json";
+        if page == Page::SaveAs && bs.page != Page::SaveAs {
+            bs.save_format = app.preferred_save_format();
         }
         bs.page = page;
     }
@@ -287,7 +287,12 @@ fn save(app: &mut SheetApp, out: &mut Outcome) {
     }
     if app.session.active().is_some_and(|d| d.path.is_some()) {
         app.run_or_alert("file.save", json!({}));
-        out.close = true;
+        let saved = app.session.active().is_some_and(|d| !d.is_dirty());
+        let asking = app.dialog.as_ref().is_some_and(|d| d.name() == "saveLoss");
+        out.close = saved || asking;
+        if !out.close && app.native_save_required() {
+            out.page = Some(Page::SaveAs);
+        }
     } else {
         out.page = Some(Page::SaveAs);
     }
@@ -704,6 +709,11 @@ fn save_as(app: &mut SheetApp, ui: &mut Ui, bs: &mut Backstage, out: &mut Outcom
     let lang = app.ui.language;
     dim(ui, lang.tr("Save the workbook under another name or in another folder."));
     ui.add_space(14.0);
+    let native = app.native_save_required();
+    if native {
+        bs.save_format = "json";
+        dim(ui, "This workbook contains tensors or tensor links. Save it as Axiomorph JSON to preserve them.");
+    }
     let fmt = bs.save_format;
     let current = SAVE_TYPES.iter().find(|(ext, _)| *ext == fmt).map_or("Excel Workbook (*.xlsx)", |(_, label)| *label);
     ui.horizontal(|ui| {
@@ -713,6 +723,9 @@ fn save_as(app: &mut SheetApp, ui: &mut Ui, bs: &mut Backstage, out: &mut Outcom
             .selected_text(lang.tr(current))
             .show_ui(ui, |ui| {
                 for (ext, label) in SAVE_TYPES {
+                    if native && ext != "json" {
+                        continue;
+                    }
                     if ui.selectable_label(fmt == ext, lang.tr(label)).clicked() {
                         bs.save_format = ext;
                     }
@@ -722,6 +735,8 @@ fn save_as(app: &mut SheetApp, ui: &mut Ui, bs: &mut Backstage, out: &mut Outcom
             .labelled_by(label.id);
     });
     ui.add_space(14.0);
+    // Use the newly chosen format in this same frame, not last frame's choice.
+    let fmt = bs.save_format;
     // Desktop: the system Save dialog. Web: the file downloads.
     let web = app.services.pick_save.is_none() && app.services.download.is_some();
     let label = if web { format!("{} (.{fmt})", lang.tr("Download")) } else { lang.tr("Browse…").to_string() };
@@ -740,7 +755,9 @@ fn save_as(app: &mut SheetApp, ui: &mut Ui, bs: &mut Backstage, out: &mut Outcom
         }
     }
     ui.add_space(18.0);
-    dim(ui, lang.tr("A CSV file, web page or PDF is a copy: the workbook keeps its own file."));
+    if !native {
+        dim(ui, lang.tr("A CSV file, web page or PDF is a copy: the workbook keeps its own file."));
+    }
 }
 
 fn export(app: &mut SheetApp, ui: &mut Ui, out: &mut Outcome) {

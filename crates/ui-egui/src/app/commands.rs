@@ -128,7 +128,30 @@ impl SheetApp {
         self.session.active().is_some_and(|d| !d.wb.tensors.is_empty() || !d.wb.tensor_links.is_empty())
     }
 
+    /// Prefer the existing native format even if the workbook has no live tensors.
+    pub(crate) fn preferred_save_format(&self) -> &'static str {
+        if self.native_save_required()
+            || self.session.active().and_then(|d| d.path.as_deref()).is_some_and(|p| {
+                std::path::Path::new(p).extension().and_then(|x| x.to_str()).is_some_and(|x| x.eq_ignore_ascii_case("json"))
+            })
+        {
+            "json"
+        } else {
+            "xlsx"
+        }
+    }
+
     pub fn run_or_alert(&mut self, id: &str, params: Json) {
+        // The current draft can introduce the workbook's first tensor or other
+        // save-loss-sensitive content. Decide the format and losses afterwards.
+        if matches!(id, "file.save" | "file.saveAs")
+            && let Err(error) = self.settle_drafts()
+        {
+            if self.message.as_ref().is_none_or(|(_, m)| *m != error) {
+                self.alert(error);
+            }
+            return;
+        }
         // Saving a tensor workbook to its former CSV/XLSX path cannot preserve it.
         // Ask for a native destination instead of offering an impossible save.
         if id == "file.save"
@@ -516,12 +539,27 @@ impl SheetApp {
                     return self.alert(error);
                 }
                 let title = self.session.active().map(|d| d.display_title()).unwrap_or_else(|| "Book1".into());
-                let native = params.get("format").and_then(Json::as_str) == Some("json") || self.native_save_required();
-                let ext = if native { "json" } else { "xlsx" };
-                let suggested = if native { std::path::Path::new(&title).with_extension(ext).to_string_lossy().into_owned() } else { title };
+                let ext = match params.get("format").and_then(Json::as_str) {
+                    Some("json") => "json",
+                    Some("xlsx") if !self.native_save_required() => "xlsx",
+                    _ => self.preferred_save_format(),
+                };
+                let native = ext == "json";
+                let suggested = std::path::Path::new(&title).with_extension(ext).to_string_lossy().into_owned();
                 if let Some(pick) = &self.services.pick_save {
                     if let Some(path) = pick(&suggested) {
-                        let path = if std::path::Path::new(&path).extension().is_none() { format!("{path}.{ext}") } else { path };
+                        let path = if std::path::Path::new(&path).extension().is_none() {
+                            let target = format!("{path}.{ext}");
+                            // The picker did not confirm replacement of this different
+                            // filename. Never silently overwrite an appended-extension target.
+                            if !matches!(std::fs::symlink_metadata(&target), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+                                self.alert(format!("The file {target} may already exist. Select its full filename to confirm replacement."));
+                                return;
+                            }
+                            target
+                        } else {
+                            path
+                        };
                         if native && std::path::Path::new(&path).extension().and_then(|x| x.to_str()).is_none_or(|x| !x.eq_ignore_ascii_case("json"))
                         {
                             self.alert("Choose a .json filename to preserve native tensor data.".into());
@@ -575,19 +613,17 @@ impl SheetApp {
         if !self.commit_edit(0, 0, false, false) {
             return;
         }
-        let native = self.native_save_required();
+        let format = self.preferred_save_format();
         match &mut self.backstage {
             Some(b) => {
-                if page == backstage::Page::SaveAs && b.page != page && native {
-                    b.save_format = "json";
+                if page == backstage::Page::SaveAs && b.page != page {
+                    b.save_format = format;
                 }
                 b.page = page;
             }
             None => {
                 let mut b = backstage::Backstage::new(page);
-                if native {
-                    b.save_format = "json";
-                }
+                b.save_format = format;
                 self.backstage = Some(b);
             }
         }

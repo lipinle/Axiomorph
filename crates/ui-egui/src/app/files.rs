@@ -112,13 +112,17 @@ impl SheetApp {
     /// `logic` so a hidden or logic-only frame still saves; the monotonic timestamp check keeps a
     /// forced hidden UI pass from saving the same change twice.
     pub(super) fn autosave(&mut self, ctx: &egui::Context) {
-        let dirty_xlsx = self.session.active().is_some_and(|d| d.is_dirty() && d.path.as_deref().is_some_and(|p| p.ends_with(".xlsx")));
-        if !(self.ui.autosave && dirty_xlsx) {
+        let dirty_supported = self.session.active().is_some_and(|d| {
+            d.is_dirty()
+                && d.path.as_deref().and_then(|p| std::path::Path::new(p).extension()).and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("xlsx") || e.eq_ignore_ascii_case("json"))
+        });
+        if !(self.ui.autosave && dirty_supported) {
             self.end_autosave_hold();
         }
         let now = crate::monotonic_ms();
         let autosave_due =
-            self.ui.autosave && self.editor.is_none() && self.text_box_editor.is_none() && now - self.grid.last_autosave > 2000.0 && dirty_xlsx;
+            self.ui.autosave && self.editor.is_none() && self.text_box_editor.is_none() && now - self.grid.last_autosave > 2000.0 && dirty_supported;
         if autosave_due {
             self.grid.last_autosave = now;
             // AutoSave never drops something on its own: it waits for a Save, which asks.
@@ -133,12 +137,32 @@ impl SheetApp {
                 return;
             }
             self.end_autosave_hold();
+            // A failed write must not be reported as saved, or repeatedly serialize a
+            // large tensor every two seconds. Keep the workbook dirty and let the
+            // user explicitly retry or choose a native destination.
+            if self.native_save_required() && self.session.active().and_then(|d| d.path.as_deref()).is_some_and(|p| {
+                std::path::Path::new(p).extension().and_then(|e| e.to_str()).is_none_or(|e| !e.eq_ignore_ascii_case("json"))
+            }) {
+                self.pause_autosave("Save as Axiomorph JSON to preserve tensor data.");
+                return;
+            }
             self.store_view_state();
-            let _ = self.session.run("file.save", json!({}));
-        } else if self.ui.autosave && dirty_xlsx {
+            if let Err(error) = self.session.run("file.save", json!({})) {
+                self.pause_autosave(&clean_error(&error));
+            }
+        } else if self.ui.autosave && dirty_supported {
             // Keep checking even when no input arrives while the window is hidden.
             ctx.request_repaint_after(std::time::Duration::from_secs(2));
         }
+    }
+
+    fn pause_autosave(&mut self, reason: &str) {
+        self.ui.autosave = false;
+        self.notice = Some(Notice {
+            text: format!("AutoSave is off after a refused save. Your changes are still open. {reason}"),
+            kind: NoticeKind::Warning,
+            action: Some(("Save…".into(), "saveLoss".into())),
+        });
     }
 
     /// AutoSave's hold on the active workbook lasts while AutoSave is on and the workbook has

@@ -668,6 +668,34 @@ mod lifecycle_tests {
     }
 
     #[test]
+    fn native_autosave_keeps_tensor_payloads_and_reports_write_failure() {
+        let ctx = egui::Context::default();
+        let mut app = app();
+        let dir = std::env::temp_dir().join(format!("axiomorph-native-autosave-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("Tensor.json");
+        app.run("cell.set", json!({"cell": "A1", "input": "=TENSOR(3)"})).unwrap();
+        app.ui.autosave = true;
+        app.session.active_mut().unwrap().path = Some(path.to_string_lossy().into_owned());
+        app.grid.last_autosave = monotonic_ms() - 3000.0;
+        let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| app.logic(ctx));
+        let (wb, _) = gridcraft_engine::io::open_bytes("Tensor.json", &std::fs::read(&path).unwrap()).unwrap();
+        let v = wb.active().unwrap().value(gridcraft_engine::core::CellRef::new(0, 0));
+        assert_eq!(wb.tensors.get(v.as_text().unwrap()).unwrap().values(), &[3.0]);
+        assert!(!app.session.active().unwrap().is_dirty());
+
+        app.run("cell.set", json!({"cell": "A1", "input": "=TENSOR(9)"})).unwrap();
+        app.session.active_mut().unwrap().path = Some(dir.join("missing").join("Tensor.json").to_string_lossy().into_owned());
+        app.grid.last_autosave = monotonic_ms() - 3000.0;
+        let _ = ctx.run_logic(&egui::RawInput::default(), |ctx| app.logic(ctx));
+        assert!(!app.ui.autosave);
+        assert!(app.session.active().unwrap().is_dirty());
+        assert!(app.notice.as_ref().is_some_and(|n| n.text.contains("AutoSave is off")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     /// The title is sent on the first tick and after a rename, but not on every unchanged frame.
     fn a_logic_only_tick_updates_the_title_once_per_change() {
         let ctx = egui::Context::default();
