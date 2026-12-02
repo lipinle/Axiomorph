@@ -46,3 +46,5 @@ Worksheet additions: TENSOR.ABS, SQUARE, EXP, LN, SIN, COS, TAN, NEGATE, FLOOR, 
 ## Foundation maintenance
 
 Feature freeze: additions are now deferred to downstream forks. Preserve the documented finite Float64 and shape semantics. See [foundation contract](../../docs/foundation-contract.md) for extension boundaries and the root roadmap for pending validation.
+
+During hardening, scalar/axis SUM, TRACE and general einsum reductions use compensated logical-order accumulation. MEAN tries the unscaled compensated sum first (preserving subnormal terms), with a magnitude-normalized fallback on overflow. These are not correctly rounded arbitrary-precision operations: intermediate overflow can still refuse SUM, and extreme-range means can lose small residuals. Optimized faer contractions retain backend summation. The new reduction and stride regressions await consolidated validation and performance measurements.

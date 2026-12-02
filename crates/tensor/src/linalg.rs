@@ -78,7 +78,9 @@ impl Tensor {
         if self.rank() != 2 || self.shape()[0] != self.shape()[1] {
             return Err(TensorError::Mismatch);
         }
-        self.diagonal()?.sum()
+        let n = self.shape()[0];
+        let values = self.data.values();
+        crate::tensor::compensated_sum((0..n).map(|i| values[i * n + i]))
     }
 
     /// Scaled norm accumulation prevents premature overflow of squared terms.

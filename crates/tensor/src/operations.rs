@@ -67,6 +67,9 @@ impl Tensor {
             return Err(TensorError::Index);
         }
         let source = self.view()?;
+        // A stride at least as large as the interval selects only its first
+        // item. Limit the equivalent stride before ndarray multiplies strides.
+        let step = step.min(end - start);
         let view = source.slice_axis(Axis(axis), Slice::new(start as isize, Some(end as isize), step as isize));
         Self::from_values(view.shape(), view.iter().copied().collect())
     }
@@ -143,13 +146,13 @@ impl Tensor {
         Self::checked(stack(Axis(axis), &views).map_err(|_| TensorError::Mismatch)?)
     }
 
-    /// Mean with scaled terms, avoiding overflow of an intermediate unscaled sum.
+    /// Compensated mean with an overflow-safe scaled fallback.
     pub fn mean_axis(&self, axis: usize) -> Result<Self> {
         if axis >= self.rank() {
             return Err(TensorError::Index);
         }
-        let n = self.shape()[axis] as f64;
-        let result = self.view()?.map_axis(Axis(axis), |lane| lane.iter().map(|x| x / n).sum::<f64>());
+        let n = self.shape()[axis];
+        let result = self.view()?.map_axis(Axis(axis), |lane| crate::tensor::finite_mean(|| lane.iter().copied(), n).unwrap_or(f64::NAN));
         Self::checked(result)
     }
 

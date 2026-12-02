@@ -6,6 +6,39 @@ use std::sync::Arc;
 
 const PAR_THRESHOLD: usize = 32_768;
 
+// Neumaier compensated summation in logical order, including the case where
+// the next term is larger in magnitude than the running sum. Intermediate
+// overflow remains an error rather than silently publishing a nonfinite value.
+pub(crate) fn compensated_sum(values: impl Iterator<Item = f64>) -> Result<f64> {
+    let mut sum = 0_f64;
+    let mut correction = 0_f64;
+    for x in values {
+        let next = sum + x;
+        correction += if sum.abs() >= x.abs() { (sum - next) + x } else { (x - next) + sum };
+        sum = next;
+    }
+    let result = sum + correction;
+    if result.is_finite() { Ok(result) } else { Err(TensorError::NonFinite) }
+}
+
+// First sum without scaling: dividing every subnormal term by the length can
+// lose all its bits. If the unscaled sum overflows, normalize by the largest
+// magnitude and retry. Every caller supplies a nonempty validated finite lane.
+pub(crate) fn finite_mean<I: Iterator<Item = f64>>(values: impl Fn() -> I, len: usize) -> Result<f64> {
+    let n = len as f64;
+    if let Ok(sum) = compensated_sum(values()) {
+        return Ok(sum / n);
+    }
+    let scale = values().map(f64::abs).fold(0_f64, f64::max);
+    if scale == 0. {
+        return Ok(0.);
+    }
+    let normalized = compensated_sum(values().map(|x| x / scale))? / n;
+    // A mean of values in [-scale, scale] must lie within the same interval.
+    // The clamp only handles rounding at this known mathematical boundary.
+    Ok(normalized.clamp(-1., 1.) * scale)
+}
+
 #[derive(Debug, Clone, Copy)]
 pub enum BinaryOp {
     Add,
@@ -175,21 +208,18 @@ impl Tensor {
 
     /// Fixed logical order; overflow or NaN is reported, never silently substituted.
     pub fn sum(&self) -> Result<f64> {
-        let value: f64 = self.data.values().iter().copied().sum();
-        if value.is_finite() { Ok(value) } else { Err(TensorError::NonFinite) }
+        compensated_sum(self.data.values().iter().copied())
     }
 
     pub fn sum_axis(&self, axis: usize) -> Result<Self> {
         if axis >= self.rank() {
             return Err(TensorError::Index);
         }
-        Self::checked(self.view()?.sum_axis(Axis(axis)))
+        Self::checked(self.view()?.map_axis(Axis(axis), |lane| compensated_sum(lane.iter().copied()).unwrap_or(f64::NAN)))
     }
 
     pub fn mean(&self) -> Result<f64> {
-        let n = self.len() as f64;
-        let value = self.data.values().iter().map(|x| x / n).sum::<f64>();
-        if value.is_finite() { Ok(value) } else { Err(TensorError::NonFinite) }
+        finite_mean(|| self.data.values().iter().copied(), self.len())
     }
 
     pub fn matmul(&self, other: &Self) -> Result<Self> {

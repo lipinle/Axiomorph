@@ -86,3 +86,37 @@ fn parallel_unary_does_not_change_input() {
     assert_eq!(b.values(), vec![9.; 65_536]);
     assert_eq!(a.get(&[0]).unwrap(), 3.);
 }
+
+#[test]
+fn compensated_reductions_preserve_small_residuals() {
+    let a = t(&[2, 3], &[1e16, 1., -1e16, -1e16, 2., 1e16]);
+    assert_eq!(a.sum().unwrap(), 3.);
+    assert_eq!(a.sum_axis(1).unwrap().values(), vec![1., 2.]);
+    assert_eq!(a.mean().unwrap(), 0.5);
+    assert_eq!(a.mean_axis(1).unwrap().values(), vec![1. / 3., 2. / 3.]);
+    let diag = t(&[3, 3], &[1e16, 0., 0., 0., 1., 0., 0., 0., -1e16]);
+    assert_eq!(diag.trace().unwrap(), 1.);
+    assert_eq!(axiomorph_tensor::einsum_many("ii->", &[&diag]).unwrap().values(), vec![1.]);
+}
+
+#[test]
+fn mean_preserves_subnormals_and_avoids_sum_overflow() {
+    let tiny = f64::from_bits(1);
+    let a = t(&[2, 2], &[tiny; 4]);
+    assert_eq!(a.mean().unwrap().to_bits(), tiny.to_bits());
+    assert_eq!(a.mean_axis(0).unwrap().values(), vec![tiny; 2]);
+    let big = t(&[3], &[f64::MAX; 3]);
+    assert!(matches!(big.sum(), Err(TensorError::NonFinite)));
+    assert_eq!(big.mean().unwrap(), f64::MAX);
+    assert_eq!(big.mean_axis(0).unwrap().values(), vec![f64::MAX]);
+    let mixed = t(&[4], &[f64::MAX, f64::MAX, -f64::MAX, -f64::MAX]);
+    assert_eq!(mixed.mean().unwrap(), 0.);
+}
+
+#[test]
+fn huge_positive_stride_is_equivalent_to_single_selection() {
+    let a = t(&[3, 2], &[1., 2., 3., 4., 5., 6.]);
+    let sliced = a.slice_step(0, 1, 3, isize::MAX as usize).unwrap();
+    assert_eq!(sliced.shape(), &[1, 2]);
+    assert_eq!(sliced.values(), vec![3., 4.]);
+}

@@ -105,17 +105,16 @@ pub fn einsum_many(expression: &str, operands: &[&Tensor]) -> Result<Tensor> {
     let compute = |index| {
         let mut coords = [0_usize; LABELS];
         decode(index, &out_axes, &dims, &mut coords);
-        let mut sum = 0.;
-        for red in 0..k {
+        let terms = (0..k).map(|red| {
             decode(red, &reduction, &dims, &mut coords);
             let mut product = 1.;
             for (map, values) in maps.iter().zip(&data) {
                 let offset = map.iter().fold(0_usize, |v, &id| v * dims[id] + coords[id]);
                 product *= values[offset];
             }
-            sum += product;
-        }
-        sum
+            product
+        });
+        crate::tensor::compensated_sum(terms).unwrap_or(f64::NAN)
     };
     let values: Vec<f64> = if n >= 1024 { (0..n).into_par_iter().map(compute).collect() } else { (0..n).map(compute).collect() };
     Tensor::from_values(&out_shape, values)
