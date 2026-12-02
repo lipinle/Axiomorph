@@ -135,6 +135,13 @@ impl SheetApp {
                     if matches!(&outcome, CalculationOutcome::Published(_)) {
                         self.editor = None;
                         self.session.mode = gridcraft_engine::Mode::Ready;
+                        // The calculating view (including its Cancel button) is gone.
+                        // Release its focus before the sheet processes the next key.
+                        ctx.memory_mut(|m| {
+                            if let Some(id) = m.focused() {
+                                m.surrender_focus(id);
+                            }
+                        });
                         if dr != 0 || dc != 0 {
                             self.move_after_enter(dr, dc);
                         }

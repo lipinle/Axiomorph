@@ -685,3 +685,33 @@ fn mac_control_q_toggles_quick_analysis_and_command_q_does_not() {
     assert!(h.state().grid.quick_analysis.open.is_none());
     assert!(h.state().message.is_none() && h.state().toast.is_none(), "no alert for a single cell");
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn one_undo_and_redo_after_a_background_tensor_edit() {
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("cell.set", json!({"cell": "A1", "input": "3"})).unwrap();
+    s.execute("cell.set", json!({"cell": "B1", "input": "=TENSOR(A1)"})).unwrap();
+    s.execute("cell.set", json!({"cell": "C1", "input": "=TENSOR.SUM(B1)"})).unwrap();
+    s.execute("selection.set", json!({"cell": "A1"})).unwrap();
+    let mut h = harness(s);
+    h.state_mut().enable_background_edits();
+    h.state_mut().begin_edit(Some("6".into()), false);
+    h.run_steps(3);
+    key(&mut h, Key::Enter, Modifiers::NONE);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while h.state().editor.is_some() && std::time::Instant::now() < deadline {
+        h.run_steps(1);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(h.state().editor.is_none(), "background edit must finish before undo");
+    let value = |h: &Harness, cell: &str| {
+        h.state().session.active().unwrap().wb.active().unwrap().value(CellRef::parse(cell).unwrap()).as_f64()
+    };
+    assert_eq!((value(&h, "A1"), value(&h, "C1")), (Some(6.0), Some(6.0)));
+    key(&mut h, Key::Z, CTRL);
+    assert_eq!((value(&h, "A1"), value(&h, "C1")), (Some(3.0), Some(3.0)));
+    key(&mut h, Key::Y, CTRL);
+    assert_eq!((value(&h, "A1"), value(&h, "C1")), (Some(6.0), Some(6.0)));
+}

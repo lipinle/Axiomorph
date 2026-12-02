@@ -1085,3 +1085,28 @@ fn tensor_save_as_defaults_to_native_json_and_keeps_payloads() {
     assert!(!h.state().session.active().unwrap().is_dirty());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn native_save_as_includes_a_pending_tensor_formula() {
+    let dir = std::env::temp_dir().join(format!("axiomorph-native-draft-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let target = dir.join("Draft");
+    let asked = Arc::new(Mutex::new(Vec::<String>::new()));
+    let capture = asked.clone();
+    let mut h = harness(Services {
+        pick_save: Some(Box::new(move |name| {
+            capture.lock().unwrap().push(name.to_string());
+            Some(target.to_string_lossy().into_owned())
+        })),
+        ..Default::default()
+    });
+    h.state_mut().begin_edit(Some("=TENSOR(3)".into()), false);
+    h.state_mut().open_dialog("saveAs", serde_json::json!({}));
+    assert!(asked.lock().unwrap().first().is_some_and(|name| name.ends_with(".json")));
+    let bytes = std::fs::read(dir.join("Draft.json")).unwrap();
+    let (wb, _) = gridcraft_engine::io::open_bytes("Draft.json", &bytes).unwrap();
+    let v = wb.sheet(0).unwrap().value(CellRef::new(0, 0));
+    assert_eq!(wb.tensors.get(v.as_text().unwrap()).unwrap().values(), &[3.0]);
+    assert!(!h.state().session.active().unwrap().is_dirty());
+    let _ = std::fs::remove_dir_all(&dir);
+}

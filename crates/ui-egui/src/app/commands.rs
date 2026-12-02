@@ -510,6 +510,11 @@ impl SheetApp {
                 }
             }
             "saveAs" => {
+                // A tensor may be created by the draft that is still being edited.
+                // Commit it before deciding which format the picker must offer.
+                if let Err(error) = self.settle_drafts() {
+                    return self.alert(error);
+                }
                 let title = self.session.active().map(|d| d.display_title()).unwrap_or_else(|| "Book1".into());
                 let native = params.get("format").and_then(Json::as_str) == Some("json") || self.native_save_required();
                 let ext = if native { "json" } else { "xlsx" };
