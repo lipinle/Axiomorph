@@ -1,62 +1,82 @@
+<p align="center"><img src="assets/app-icon/axiomorph.png" width="112" alt="Axiomorph icon"></p>
+
 # Axiomorph
 
-**Scientific spreadsheet and tensor computing**
+**A scientific spreadsheet for numerical mathematics and multidimensional data.**
 
-Axiomorph is an independent Rust-based fork of GridCraft, focused on numerical mathematics, multidimensional arrays and coordinated calculations across multiple files.
+Axiomorph combines a familiar spreadsheet interface with an immutable CPU tensor engine written in Rust. A cell can hold a complete Float64 tensor, rather than forcing every element into a separate spreadsheet cell. Based on GridCraft, independently maintained.
 
-> **Development status:** early fork. An independent tensor core is in development on scientific-scope; full-size native tensor cells, a linked three-file workspace and fork-specific installers are not yet implemented or verified. No official Axiomorph binaries are available.
+[Get the preview](#try-the-linux-preview) · [Features](#features) · [Examples](#quick-examples) · [Roadmap](ROADMAP.md) · [Documentation](docs/README.md) · [Issues](https://github.com/lipinle/Axiomorph/issues)
 
-## Direction
+> **Status: 0.20.0 development preview, Linux x86_64 first.** The earlier candidate passed all 20 validation shards cumulatively. The 19 additional tensor functions passed their five targeted checks on [3ba66c5](https://github.com/lipinle/Axiomorph/actions/runs/46898191522). The available AppImage predates those additions. No official Alpha or Stable release has been published. The default branch is behind this development branch.
 
-- Retain the existing spreadsheet, formula, workbook and file-format engines.
-- Prioritize numerical mathematics, linear algebra and tensor operations.
-- Develop a focused workspace for three cooperating calculation files.
-- Simplify office-oriented interface features without breaking workbook compatibility.
-- Optimize measured CPU and memory bottlenecks rather than rewriting the engine.
+## Features
 
-See [ROADMAP.md](ROADMAP.md) for milestones.
+| Area | What you can do |
+| --- | --- |
+| Spreadsheet | Worksheets, ordinary formulas, tables, charts, statistics, financial functions, Solver and Goal Seek |
+| Tensor cells | Dense finite Float64 data, up to rank 16 and 8,388,608 elements per tensor |
+| Numerical mathematics | Matrix products, LU solve, QR, SVD, determinant, inverse, rank, condition diagnostics, explicit/implicit einsum |
+| New validated source | Cholesky, pseudoinverse, identity, diagonal, trace, extrema, flattening and unary functions; 49 tensor worksheet functions in total |
+| Explorer | Paged slices, heatmaps, histograms, row/column profiles and explicit full-data statistics |
+| Workspaces | Explicit tensor links between up to three participating open workbooks |
+| Interchange | NPY/NPZ import/export, native JSON persistence, numeric snapshots to XLSX/CSV/TSV/HTML |
+| Engine | Rust, ndarray, faer and Rayon; immutable shared buffers and bounded CPU work |
 
-## Development
+## Try the Linux preview
 
-The inherited workspace uses Rust 1.95 or later (see [Cargo.toml](Cargo.toml)). Linux is the first target. The internal Cargo package names are temporarily retained to avoid breaking dependencies during the initial rebrand.
+[Download the tested Linux x86_64 preview ZIP](https://github.com/lipinle/Axiomorph/actions/runs/46881209588/artifacts/15603549096) (53 MB; GitHub sign-in may be needed; expires 2026-12-09 12:40 UTC). It contains the AppImage and `SHA256SUMS`. This package is from commit `b86f962`, with 30 tensor worksheet functions.
+
+Extract the ZIP, open a terminal in its directory, and run:
 
 ```sh
-git clone https://github.com/lipinle/Axiomorph.git
-cd Axiomorph
-cargo build --locked -p gridcraft
-cargo test --locked --workspace
+sha256sum -c SHA256SUMS
+chmod +x Axiomorph-0.20.0-linux-x86_64.AppImage
+./Axiomorph-0.20.0-linux-x86_64.AppImage
 ```
 
-These are inherited source-build commands, not a verified release or installation procedure. Do not install or redistribute inherited packages until the application identity, user-data isolation, artwork and release configuration have been reviewed.
+If FUSE is unavailable, try the AppImage with `--appimage-extract-and-run`. Use disposable workbooks. The maintainer has successfully launched this preview on Linux Mint and tested tensor creation and summation. GUI acceptance, native JSON save/reopen, interchange and long-running memory behavior still require broader testing. No automatic installer or cross-platform compatibility guarantee.
 
-## License and attribution
+## Quick examples
 
-Axiomorph is based on [GridCraft](https://github.com/storytold/gridcraft) by the ArtCraft Team and GridCraft contributors. It is independently maintained and is not affiliated with, endorsed by or supported by the ArtCraft Team.
+Enter 3, 0, 0, 4 in A1:B2 as a diagonal matrix. Put `=TENSOR(A1:B2)` in D1.
 
-The inherited code is available under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. Copyright (c) 2026 ArtCraft Team and the GridCraft contributors. See [NOTICE](NOTICE), [ATTRIBUTION.md](ATTRIBUTION.md) and [contributors](docs/contributors.md) for upstream and third-party credits.
+| Formula | Expected result |
+| --- | --- |
+| `=TENSOR.SHAPE(D1)` | 2,2 |
+| `=TENSOR.NORM(D1)` | 5 |
+| `=TENSOR.DET(D1)` | 12 |
+| `=TENSOR.GET(TENSOR.SVD(D1,"S"),1)` | 4 |
+| `=TENSOR.RCOND(D1)` | 0.75 |
+| `=TENSOR.GET(TENSOR.EINSUM("ii",D1))` | 7 |
 
-ArtCraft trademarks and logos are not licensed under the software license. The original restricted logo files have been removed from the current source tree. The upstream brand terms are retained as a reference, not as a grant of permission. Open-source dependency and asset names remain where needed for accurate attribution and compatibility.
+Select a tensor cell and open Tensor Explorer to inspect its values. AXT2 is an internal workbook-local reference, not an ordinary number. Save a workbook with live tensors as native JSON. For Excel, export independent numeric values or convert a bounded slice to ordinary cells; Excel does not implement custom TENSOR functions.
 
-[Issues](https://github.com/lipinle/Axiomorph/issues)
+## Limits and safety
 
-## Scientific scope (development)
+- CPU only; finite Float64, nonempty axes, no complex tensors.
+- At most 64 MiB of raw data per tensor, 256 MiB of logical payload and 256 objects per workbook pool. Undo history, other workbooks and temporary allocations have separate lifetimes; these are not global RAM caps.
+- Bounded computation and input validation; no guarantee of accuracy for ill-conditioned matrices.
+- NPY/NPZ interchange is restricted to supported finite Float64 arrays; no arbitrary Python execution by the codec.
+- Eigen decomposition, dedicated calculus, FFT, sparse tensors and ODE solvers remain future work.
+- Linux preview only. Inherited platform packaging, upstream release pipelines and external updater feeds are not supported Axiomorph release paths.
 
-The scientific-scope branch removes office-oriented ribbon tools and their registered commands while retaining document-model and file-format compatibility code. Existing objects and scripts are not deliberately erased from imported workbooks. Compatibility round trips and builds still require verification; this is not a release.
+## Build from source
 
-## Tensor engine (experimental)
+Use the active development branch, not the older default branch:
 
-See [crates/tensor](crates/tensor/README.md) for the ndarray + faer + Rayon backend and its current limitations. The native worksheet formula bridge is experimental and currently uses a bounded text payload; the GUI explorer is not yet connected. Compilation and tests are pending batch validation.
+```sh
+git clone --branch automation/axiomorph-24h https://github.com/lipinle/Axiomorph.git
+cd Axiomorph
+cargo build --locked --release -p gridcraft
+./target/release/gridcraft --version
+./target/release/gridcraft
+```
 
-Phase 2 extends the standalone tensor API with unary math, strided indexing, joins and axis reductions. See the tensor README for supported operations and limitations.
+Rust 1.95+ is declared by the workspace; the recent CI used Rust 1.100.0. Native Linux development libraries are listed in [Batch Validation](.github/workflows/axiomorph-batch.yml). Internal package names remain `gridcraft` for compatibility. See [release and package instructions](docs/releasing.md) and [tensor API](crates/tensor/README.md).
 
-Phase 3 adds faer-based matrix decompositions and solves, plus explicit multi-input and batched einsum. Verification remains pending.
+## License and credits
 
-Phase 4 adds 25 `TENSOR.*`/`TENSOR` worksheet functions and named references through the existing Name Manager. Small tensor values use a provisional exact-bit text transport, not native large-object storage. See the tensor README for limits and examples. Root lockfile resolution and regression testing are pending.
+Axiomorph is an independent modified fork of [GridCraft](https://github.com/storytold/gridcraft), by the ArtCraft Team and GridCraft contributors. Not affiliated with or endorsed by ArtCraft.
 
-Phase 5 introduces explicit three-workbook tensor snapshot links, cycle checks and staleness inspection. Links are manual-refresh and session-only; persisted values are snapshots, not live external formulas. No automatic file access. See the tensor README for command details and current limits.
-
-Native large-tensor storage replaces new AXT1 results with workbook-owned Float64 payloads and short AXT2 handles. The source implementation targets 8,388,608 elements per object and a 256 MiB raw-data pool per workbook snapshot. Native JSON persistence and explicit cross-file transfer are included; validation and safe reclamation are pending.
-
-Phase 6 adds a native Tensor ribbon, paginated read-only multidimensional explorer, visible-page heatmap, on-demand full tensor statistics, and a cross-workbook snapshot manager. Named tensors reuse Name Manager. GUI/build verification is pending.
-
-Phase 7 shares immutable Float64 buffers across workbook and ndarray, adds zero-copy shape-only transforms, caches tensor digests and avoids redundant contiguous contraction copies. A manual release CPU benchmark suite is included; performance has not yet been measured.
+The inherited software is available under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. Copyright (c) 2026 ArtCraft Team and the GridCraft contributors. See [NOTICE](NOTICE), [attribution](ATTRIBUTION.md) and [contributors](docs/contributors.md). Upstream trademarks are not granted by the software license.

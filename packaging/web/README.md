@@ -1,5 +1,7 @@
 # Hosting GridCraft for the web
 
+> **Axiomorph note:** Inherited GridCraft reference only. Axiomorph preview acceptance covers Linux x86_64, not this packaging or deployment route.
+
 
 `gridcraft-web-<version>.zip` (from the GitHub release, or `packaging/web/package.sh`) holds a
 static site in `gridcraft-web-<version>/`:

@@ -1,3 +1,29 @@
+# Axiomorph Linux preview packaging
+
+The supported preview pipeline is [Axiomorph Batch Validation](../.github/workflows/axiomorph-batch.yml), restricted to `automation/axiomorph-24h`. A documentation or source commit with the explicit selection line below requests only desktop packaging:
+
+```text
+[validate-checks] ["build-desktop"]
+```
+
+The job builds the optimized Linux x86_64 binary, verifies pinned appimagetool and runtime SHA-256 hashes, checks the extracted launcher's version and uploads an AppImage with SHA256SUMS as a temporary Actions artifact. It does not publish a release.
+
+For a trusted local toolchain, from the development branch:
+
+```sh
+APPIMAGETOOL=/absolute/path/to/appimagetool \
+APPIMAGE_RUNTIME=/absolute/path/to/runtime-x86_64 \
+bash packaging/linux/axiomorph-appimage.sh
+```
+
+Use the exact workspace version, trusted tools, and absolute build/output paths. The packager refuses existing output. The latest source version is not a released binary until it has actually been built. Test on Linux Mint with [the acceptance checklist](../ROADMAP.md). Keep public release/tag creation and merging subject to maintainer approval.
+
+## Unsupported inherited release infrastructure
+
+The historical GridCraft release guide below is preserved for engineering context only. Do not execute it for Axiomorph, use upstream signing credentials, publish nightly builds, or install inherited platform packages. The upstream identity and platform requirements have not been fully migrated.
+
+---
+
 # Releasing GridCraft
 
 Every push to the `release` branch runs `.github/workflows/release.yml`. The workflow builds

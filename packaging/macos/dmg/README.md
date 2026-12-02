@@ -1,5 +1,7 @@
 # macOS DMG window
 
+> **Axiomorph note:** Inherited GridCraft reference only. Axiomorph preview acceptance covers Linux x86_64, not this packaging or deployment route.
+
 What Finder shows when the DMG opens: a 660 × 400 pt background with the app icon and the
 `Applications` link side by side. `package.sh` copies these files into the image; nothing here is
 generated at build time, so the DMG still builds with `hdiutil makehybrid` (no mounted device, no

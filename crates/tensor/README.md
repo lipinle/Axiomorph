@@ -1,6 +1,6 @@
 # Axiomorph Tensor Engine
 
-A native CPU scientific array engine backed by ndarray, faer and Rayon, with an immutable shared Float64 buffer. This is the current candidate specification, not a claim of a validated release.
+A native CPU scientific array engine backed by ndarray, faer and Rayon, with an immutable shared Float64 buffer. Current development specification; see the root roadmap for separate source-validation and packaged-preview checkpoints.
 
 ## Representation and limits
 
@@ -37,8 +37,8 @@ cargo test --locked -p axiomorph-tensor
 cargo bench --locked -p axiomorph-tensor --bench cpu
 ```
 
-See root ROADMAP.md for actual CI checkpoint and docs/decisions.md for deliberate limitations. The current candidate has additional NumPy-generated golden fixtures, parser mutation tests and regression tests awaiting the single final validation. Do not interpret a source commit as a passing test or benchmark.
+See root ROADMAP.md for actual CI checkpoint and docs/decisions.md for deliberate limitations. NumPy golden fixtures and parser mutation tests passed in the initial preview validation; all five targeted checks for the 19-function follow-up passed in Actions run 46898191522. Do not interpret a source commit as a passing test or benchmark.
 
 ### Follow-up numerical functions (development candidate)
 
-Worksheet additions: TENSOR.ABS, SQUARE, EXP, LN, SIN, COS, TAN, NEGATE, FLOOR, CEIL, ROUND; MIN/MAX with optional one-based axis; IDENTITY, DIAGONAL, TRACE and FLATTEN; CHOLESKY (lower factor, exactly symmetric positive-definite real matrices only); PINV(matrix, rtol) (truncated thin SVD, explicit relative cutoff in [0,1]). All use the existing finite Float64 CPU engine and workbook limits. Pseudoinverse reconstruction is bounded by the factorization work limit and charged separately at worksheet level. No additional dependency. Eigen, general calculus, sparse and complex tensors remain deferred. These additions require targeted validation.
+Worksheet additions: TENSOR.ABS, SQUARE, EXP, LN, SIN, COS, TAN, NEGATE, FLOOR, CEIL, ROUND; MIN/MAX with optional one-based axis; IDENTITY, DIAGONAL, TRACE and FLATTEN; CHOLESKY (lower factor, exactly symmetric positive-definite real matrices only); PINV(matrix, rtol) (truncated thin SVD, explicit relative cutoff in [0,1]). All use the existing finite Float64 CPU engine and workbook limits. Pseudoinverse reconstruction is bounded by the factorization work limit and charged separately at worksheet level. No additional dependency. Eigen, general calculus, sparse and complex tensors remain deferred. These additions passed targeted validation (Actions run 46898191522). They are not present in the earlier b86f962 AppImage.

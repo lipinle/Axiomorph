@@ -1,5 +1,7 @@
 # Windows, Linux and macOS release-ref nightly: supervised manual go-live
 
+> **Axiomorph note:** Historical upstream release-ref design; not an Axiomorph release procedure. Do not dispatch inherited nightly/signing workflows or use upstream credentials. See [Linux preview packaging](releasing.md).
+
 **Enabled for supervised manual runs, not yet qualified.** The producer (`nightly.yml`, main) and the
 signer (`nightly-sign.yml`, on the dedicated `nightly-signer` branch) keep only their exact context guards and run when one of the reviewed
 manual actors dispatches them. There is no schedule yet. The installed policy
