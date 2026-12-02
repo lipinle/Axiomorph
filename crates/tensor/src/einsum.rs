@@ -100,14 +100,8 @@ pub fn einsum_many(expression: &str, operands: &[&Tensor]) -> Result<Tensor> {
     if n.checked_mul(k).and_then(|v| v.checked_mul(cost)).is_none_or(|v| v > GENERAL_WORK_LIMIT) {
         return Err(TensorError::Budget);
     }
-    // Borrow contiguous operands when possible; copy only nonstandard layouts.
-    let data: Vec<std::borrow::Cow<'_, [f64]>> = operands
-        .iter()
-        .map(|t| match t.contiguous_values() {
-            Some(v) => std::borrow::Cow::Borrowed(v),
-            None => std::borrow::Cow::Owned(t.values()),
-        })
-        .collect();
+    // Every current TensorBuffer is immutable and row-major; borrow directly.
+    let data: Vec<&[f64]> = operands.iter().map(|t| t.data.values()).collect();
     let compute = |index| {
         let mut coords = [0_usize; LABELS];
         decode(index, &out_axes, &dims, &mut coords);

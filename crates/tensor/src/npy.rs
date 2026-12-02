@@ -182,9 +182,9 @@ pub fn decode_npz(bytes: &[u8]) -> Result<Vec<(String, Tensor)>> {
     }
     // Reject oversized or ZIP64 central directories before constructing the ZIP index.
     // Small NumPy archives may still use ZIP64 local headers; those are handled by zip.
-    let (entries, directory_bytes) = central_directory_bounds(bytes)?;
+    let (entries, _) = central_directory_bounds(bytes)?;
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| invalid())?;
-    if archive.len() != entries || directory_bytes > MAX_CENTRAL_BYTES {
+    if archive.len() != entries {
         return Err(invalid());
     }
     let mut remaining = crate::MAX_ELEMENTS;
@@ -357,6 +357,11 @@ mod tests {
         bytes[eocd + 10] = 2;
         assert!(decode_npz(&bytes).is_err());
         assert!(encode_npz(&[("array", &t), ("ARRAY", &t)]).is_err());
+        let mut bytes = encode_npz(&[("array", &t)]).unwrap();
+        let end = bytes.len() - 22;
+        let start = u32::from_le_bytes(bytes[end + 16..end + 20].try_into().unwrap()) as usize;
+        bytes[start + 8] |= 1; // encrypted central-directory entry
+        assert!(decode_npz(&bytes).is_err());
     }
 
     #[test]

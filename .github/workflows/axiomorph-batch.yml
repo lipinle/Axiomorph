@@ -224,6 +224,10 @@ jobs:
           case "$KIND" in
             build)
               cargo build --locked "${package_args[@]}"
+              if [[ "$CHECK" == build-desktop ]]; then
+                bash -n packaging/linux/axiomorph-appimage.sh
+                test "$(target/debug/gridcraft --version)" = "Axiomorph $(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
+              fi
               if [[ "$RELEASE_BUILD" == true ]]; then
                 if [[ "$CHECK" == build-desktop ]]; then
                   cargo build --locked --release -p gridcraft

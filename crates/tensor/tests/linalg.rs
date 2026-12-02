@@ -70,7 +70,6 @@ fn stable_norm_and_shape_checks() {
     assert!(Tensor::zeros(&[2, 3]).unwrap().determinant().is_err());
 }
 
-
 #[test]
 fn conditioning_is_not_confused_with_exact_singularity() {
     let a = t(&[2, 2], &[1e10, 0., 0., 1e-10]);

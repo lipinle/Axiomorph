@@ -273,7 +273,8 @@ fn page_plot(ui: &mut Ui, d: &mut Dialog, rows: std::ops::Range<usize>, cols: st
             } else {
                 (rows.clone().filter_map(|r| value(r, selected)).collect(), "Rows", rows.start)
             };
-            if points.len() == if mode == 1 { cols.len() } else { rows.len() } {
+            let expected = if mode == 1 { cols.len() } else { rows.len() };
+            if points.len() == expected {
                 visible_line(ui, &points, label, first);
             }
         }
@@ -360,6 +361,9 @@ pub(super) fn explorer(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &m
         let path = text(d, "numpyPath");
         let active = app.session.active().is_some_and(|doc| Some(doc.uid) == doc_uid(d));
         let ready = active && !path.trim().is_empty() && !app.background_calc.is_running();
+        let ext = std::path::Path::new(path.trim()).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
+        let numpy = matches!(ext.as_deref(), Some("npy" | "npz"));
+        let snapshot = matches!(ext.as_deref(), Some("xlsx" | "csv" | "tsv" | "html"));
         let has_tensor = selected_tensor(app, d).is_some();
         let mut count = number(d, "numpyCount").clamp(1, 32);
         ui.horizontal(|ui| {
@@ -371,13 +375,13 @@ pub(super) fn explorer(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &m
         let mut export_params = params.clone();
         export_params["count"] = json!(count);
         ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(ready, egui::Button::new("Import into empty cells")).clicked() {
+            if ui.add_enabled(ready && numpy, egui::Button::new("Import into empty cells")).clicked() {
                 app.run_or_alert("file.tensorImport", params.clone());
             }
-            if ui.add_enabled(ready && has_tensor, egui::Button::new("Export tensor(s) to new file")).clicked() {
+            if ui.add_enabled(ready && numpy && has_tensor && (count == 1 || ext.as_deref() == Some("npz")), egui::Button::new("Export tensor(s) to new file")).clicked() {
                 app.run_or_alert("file.tensorExport", export_params);
             }
-            if ui.add_enabled(ready && has_tensor, egui::Button::new("Export numeric snapshot")).clicked() {
+            if ui.add_enabled(ready && snapshot && has_tensor, egui::Button::new("Export numeric snapshot")).clicked() {
                 app.run_or_alert("file.tensorExportValues", params);
             }
         });
