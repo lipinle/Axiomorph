@@ -143,6 +143,72 @@ impl Tensor {
         Ok(SvdFactors { u: tensor(svd.U())?, s: Self::from_values(&[n], values)?, v: tensor(svd.V())? })
     }
 
+    /// Lower-triangular factor L of an exactly symmetric positive-definite matrix.
+    /// No symmetrization or diagonal regularization is performed implicitly.
+    pub fn cholesky(&self) -> Result<Self> {
+        let n = square(self)?;
+        let values = self.data.values();
+        for i in 0..n {
+            for j in 0..i {
+                if values[i * n + j] != values[j * n + i] {
+                    return Err(TensorError::Mismatch);
+                }
+            }
+        }
+        let mut l = vec![0_f64; n * n];
+        for i in 0..n {
+            for j in 0..=i {
+                let mut x = values[i * n + j];
+                for k in 0..j {
+                    x -= l[i * n + k] * l[j * n + k];
+                }
+                if !x.is_finite() {
+                    return Err(TensorError::NonFinite);
+                }
+                if i == j && x <= 0. {
+                    return Err(TensorError::Shape("matrix is not positive definite".into()));
+                }
+                let entry = if i == j { x.sqrt() } else { x / l[j * n + j] };
+                if !entry.is_finite() {
+                    return Err(TensorError::NonFinite);
+                }
+                l[i * n + j] = entry;
+            }
+        }
+        Self::from_values(&[n, n], l)
+    }
+
+    /// Truncated-SVD Moore-Penrose pseudoinverse, with an explicit relative cutoff.
+    /// Singular values at or below rtol times the largest are treated as zero.
+    pub fn pseudoinverse(&self, rtol: f64) -> Result<Self> {
+        if !rtol.is_finite() || !(0. ..=1.).contains(&rtol) {
+            return Err(TensorError::NonFinite);
+        }
+        factor_budget(self)?;
+        let factors = self.svd()?;
+        let (m, n) = (self.shape()[0], self.shape()[1]);
+        let k = m.min(n);
+        let largest = factors.s.max();
+        let s = factors.s.data.values();
+        let u = factors.u.data.values();
+        let v = factors.v.data.values();
+        let mut out = vec![0_f64; shape::size(&[n, m])?];
+        if largest != 0. {
+            for i in 0..n {
+                for j in 0..m {
+                    let mut sum = 0.;
+                    for p in 0..k {
+                        if s[p] / largest > rtol {
+                            sum += (v[i * k + p] * u[j * k + p]) / s[p];
+                        }
+                    }
+                    out[i * m + j] = sum;
+                }
+            }
+        }
+        Self::from_values(&[n, m], out)
+    }
+
     /// Compute singular values without materializing U and V as TensorBuffers.
     /// The backend's thin factorization still allocates its own factors.
     pub fn singular_values(&self) -> Result<Self> {

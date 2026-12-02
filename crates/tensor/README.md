@@ -38,3 +38,7 @@ cargo bench --locked -p axiomorph-tensor --bench cpu
 ```
 
 See root ROADMAP.md for actual CI checkpoint and docs/decisions.md for deliberate limitations. The current candidate has additional NumPy-generated golden fixtures, parser mutation tests and regression tests awaiting the single final validation. Do not interpret a source commit as a passing test or benchmark.
+
+### Follow-up numerical functions (development candidate)
+
+Worksheet additions: TENSOR.ABS, SQUARE, EXP, LN, SIN, COS, TAN, NEGATE, FLOOR, CEIL, ROUND; MIN/MAX with optional one-based axis; IDENTITY, DIAGONAL, TRACE and FLATTEN; CHOLESKY (lower factor, exactly symmetric positive-definite real matrices only); PINV(matrix, rtol) (truncated thin SVD, explicit relative cutoff in [0,1]). All use the existing finite Float64 CPU engine and workbook limits. Pseudoinverse reconstruction is bounded by the factorization work limit and charged separately at worksheet level. No additional dependency. Eigen, general calculus, sparse and complex tensors remain deferred. These additions require targeted validation.

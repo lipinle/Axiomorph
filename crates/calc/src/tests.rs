@@ -3367,6 +3367,32 @@ mod tensor_formula_tests {
     }
 
     #[test]
+    fn extended_tensor_math_formulas() {
+        let mut t = T::new();
+        t.set("A1", "=TENSOR.IDENTITY(3)");
+        t.set("B1", "=TENSOR.TRACE(A1)");
+        assert_eq!(t.num("B1"), 3.);
+        t.set("B2", "=TENSOR.GET(TENSOR.DIAGONAL(A1),2)");
+        assert_eq!(t.num("B2"), 1.);
+        t.set("B3", "=TENSOR.SHAPE(TENSOR.FLATTEN(A1))");
+        assert_eq!(t.get("B3"), Value::from("9"));
+        t.set("B4", "=TENSOR.MIN(A1)");
+        assert_eq!(t.num("B4"), 0.);
+        t.set("B5", "=TENSOR.GET(TENSOR.MAX(A1,1),2)");
+        assert_eq!(t.num("B5"), 1.);
+        t.set("B6", "=TENSOR.GET(TENSOR.SQUARE(TENSOR.ABS(-3)))");
+        assert_eq!(t.num("B6"), 9.);
+        t.set("B7", "=TENSOR.GET(TENSOR.CHOLESKY(A1),2,2)");
+        assert_eq!(t.num("B7"), 1.);
+        t.set("B8", "=TENSOR.GET(TENSOR.PINV(A1,0.000001),2,2)");
+        assert!((t.num("B8") - 1.).abs() < 1e-9);
+        t.set("B9", "=TENSOR.GET(TENSOR.LN(-1))");
+        assert_eq!(t.get("B9"), Value::Error(CellError::Num));
+        t.set("B10", "=TENSOR.GET(TENSOR.SIN(0))");
+        assert_eq!(t.num("B10"), 0.);
+    }
+
+    #[test]
     fn tensor_errors_and_regular_formulas() {
         let mut t = T::new();
         t.set("A1", "=TENSOR.FULL(\"4096,4096\",1)");

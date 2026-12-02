@@ -120,3 +120,5 @@ chmod +x Axiomorph-0.20.0-linux-x86_64.AppImage
 ````
 
 Use a disposable workbook, not production data. Check startup, cell editing, save/reopen, tensor formulas and Explorer, NPY/NPZ interchange, numeric snapshot, undo/redo, cancellation and memory behavior. If FUSE is unavailable, try `--appimage-extract-and-run`. Record errors and OS/library compatibility. Headless version checks do not establish GUI compatibility.
+
+Post-preview numerical extension: add 19 worksheet functions (11 unary transformations, two extrema reductions, four existing matrix/shape helpers, Cholesky and truncated-SVD pseudoinverse). Keep dependency and workbook format unchanged. Strict symmetry required for Cholesky; no silent regularization. PINV requires an explicit relative tolerance. Add reconstruction/domain and worksheet regression tests. Targeted validation only; the previous AppImage is unchanged and does not contain these additions.

@@ -91,3 +91,32 @@ fn permuted_contraction_has_correct_order() {
     let p = a.contract(&b, &[2, 1], &[1, 0]).unwrap();
     assert_eq!(p.values(), out.values());
 }
+
+#[test]
+fn cholesky_reconstruction_and_domain() {
+    let a = t(&[2, 2], &[4., 2., 2., 3.]);
+    let l = a.cholesky().unwrap();
+    close(&l, &t(&[2, 2], &[2., 0., 1., 2_f64.sqrt()]));
+    close(&l.matmul(&l.transpose().unwrap()).unwrap(), &a);
+    assert!(t(&[2, 2], &[1., 2., 0., 1.]).cholesky().is_err());
+    assert!(t(&[2, 2], &[1., 2., 2., 1.]).cholesky().is_err());
+    assert!(Tensor::zeros(&[2, 2]).unwrap().cholesky().is_err());
+    assert!(Tensor::ones(&[512, 512]).unwrap().cholesky().is_err());
+}
+
+#[test]
+fn pseudoinverse_rectangular_rank_deficient_and_cutoff() {
+    let a = t(&[2, 3], &[1., 2., 3., 2., 4., 6.]);
+    let p = a.pseudoinverse(1e-10).unwrap();
+    assert_eq!(p.shape(), &[3, 2]);
+    close(&a.matmul(&p).unwrap().matmul(&a).unwrap(), &a);
+    close(&p.matmul(&a).unwrap().matmul(&p).unwrap(), &p);
+    let ap = a.matmul(&p).unwrap();
+    let pa = p.matmul(&a).unwrap();
+    close(&ap, &ap.transpose().unwrap());
+    close(&pa, &pa.transpose().unwrap());
+    close(&Tensor::zeros(&[2, 3]).unwrap().pseudoinverse(1e-10).unwrap(), &Tensor::zeros(&[3, 2]).unwrap());
+    close(&t(&[2, 2], &[2., 0., 0., 1e-12]).pseudoinverse(1e-6).unwrap(), &t(&[2, 2], &[0.5, 0., 0., 0.]));
+    assert!(a.pseudoinverse(-1.).is_err());
+    assert!(a.pseudoinverse(f64::NAN).is_err());
+}

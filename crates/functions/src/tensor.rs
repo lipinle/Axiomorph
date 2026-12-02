@@ -255,9 +255,94 @@ fn div(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
 fn pow(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     binary(a, c, BinaryOp::Power)
 }
-fn sqrt(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+fn unary(a: &[Arg], c: &mut dyn Ctx, op: UnaryOp) -> R<Value> {
     charge(c, 65536)?;
-    encode(&load(c, at(a, 0)?)?.unary(UnaryOp::Sqrt).map_err(map_error)?, c)
+    let t = load(c, at(a, 0)?)?;
+    charge(c, t.len() as u64)?;
+    encode(&t.unary(op).map_err(map_error)?, c)
+}
+fn sqrt(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    unary(a, c, UnaryOp::Sqrt)
+}
+fn abs(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    unary(a, c, UnaryOp::Abs)
+}
+fn square(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    unary(a, c, UnaryOp::Square)
+}
+fn exp(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    unary(a, c, UnaryOp::Exp)
+}
+fn ln(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    unary(a, c, UnaryOp::Ln)
+}
+fn sin(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    unary(a, c, UnaryOp::Sin)
+}
+fn cos(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    unary(a, c, UnaryOp::Cos)
+}
+fn tan(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    unary(a, c, UnaryOp::Tan)
+}
+fn negate(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    unary(a, c, UnaryOp::Negate)
+}
+fn floor(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    unary(a, c, UnaryOp::Floor)
+}
+fn ceil(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    unary(a, c, UnaryOp::Ceil)
+}
+fn round(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    unary(a, c, UnaryOp::Round)
+}
+
+fn min(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    charge(c, 65536)?;
+    let t = load(c, at(a, 0)?)?;
+    if a.len() == 2 { encode(&t.min_axis(axis(at(a, 1)?)?).map_err(map_error)?, c) } else { Ok(Value::number(t.min())) }
+}
+
+fn max(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    charge(c, 65536)?;
+    let t = load(c, at(a, 0)?)?;
+    if a.len() == 2 { encode(&t.max_axis(axis(at(a, 1)?)?).map_err(map_error)?, c) } else { Ok(Value::number(t.max())) }
+}
+
+fn identity(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    let n = integer(at(a, 0)?)?;
+    charge(c, 65536 + checked_shape(&[n, n])? as u64)?;
+    encode(&Tensor::identity(n).map_err(map_error)?, c)
+}
+
+fn diagonal(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    charge(c, 65536)?;
+    encode(&load(c, at(a, 0)?)?.diagonal().map_err(map_error)?, c)
+}
+
+fn trace(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    charge(c, 65536)?;
+    Ok(Value::number(load(c, at(a, 0)?)?.trace().map_err(map_error)?))
+}
+
+fn flatten(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    charge(c, 65536)?;
+    encode(&load(c, at(a, 0)?)?.flatten().map_err(map_error)?, c)
+}
+
+fn cholesky(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    let t = load(c, at(a, 0)?)?;
+    charge_factor(c, &t, 0)?;
+    encode(&t.cholesky().map_err(map_error)?, c)
+}
+
+fn pinv(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    let rtol = numeric(at(a, 1)?)?;
+    let t = load(c, at(a, 0)?)?;
+    charge_factor(c, &t, 0)?;
+    charge_factor(c, &t, 0)?;
+    encode(&t.pseudoinverse(rtol).map_err(map_error)?, c)
 }
 
 fn sum(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
@@ -438,6 +523,25 @@ pub(crate) fn specs() -> Vec<FnSpec> {
         f!("TENSOR.DIV", 2, 2, MathTrig, A, "TENSOR.DIV(a,b)", "Broadcasted division.", div),
         f!("TENSOR.POW", 2, 2, MathTrig, A, "TENSOR.POW(a,b)", "Broadcasted exponentiation.", pow),
         f!("TENSOR.SQRT", 1, 1, MathTrig, A, "TENSOR.SQRT(tensor)", "Elementwise square root.", sqrt),
+        f!("TENSOR.ABS", 1, 1, MathTrig, A, "TENSOR.ABS(tensor)", "Absolute value elementwise.", abs),
+        f!("TENSOR.SQUARE", 1, 1, MathTrig, A, "TENSOR.SQUARE(tensor)", "Square elementwise.", square),
+        f!("TENSOR.EXP", 1, 1, MathTrig, A, "TENSOR.EXP(tensor)", "Exponential elementwise.", exp),
+        f!("TENSOR.LN", 1, 1, MathTrig, A, "TENSOR.LN(tensor)", "Natural logarithm elementwise.", ln),
+        f!("TENSOR.SIN", 1, 1, MathTrig, A, "TENSOR.SIN(tensor)", "Sine (radians) elementwise.", sin),
+        f!("TENSOR.COS", 1, 1, MathTrig, A, "TENSOR.COS(tensor)", "Cosine (radians) elementwise.", cos),
+        f!("TENSOR.TAN", 1, 1, MathTrig, A, "TENSOR.TAN(tensor)", "Tangent (radians) elementwise.", tan),
+        f!("TENSOR.NEGATE", 1, 1, MathTrig, A, "TENSOR.NEGATE(tensor)", "Negation elementwise.", negate),
+        f!("TENSOR.FLOOR", 1, 1, MathTrig, A, "TENSOR.FLOOR(tensor)", "Floor elementwise.", floor),
+        f!("TENSOR.CEIL", 1, 1, MathTrig, A, "TENSOR.CEIL(tensor)", "Ceiling elementwise.", ceil),
+        f!("TENSOR.ROUND", 1, 1, MathTrig, A, "TENSOR.ROUND(tensor)", "Round to nearest integer elementwise.", round),
+        f!("TENSOR.MIN", 1, 2, MathTrig, A, "TENSOR.MIN(tensor, [axis])", "Minimum value or reduction along one axis.", min),
+        f!("TENSOR.MAX", 1, 2, MathTrig, A, "TENSOR.MAX(tensor, [axis])", "Maximum value or reduction along one axis.", max),
+        f!("TENSOR.IDENTITY", 1, 1, MathTrig, A, "TENSOR.IDENTITY(n)", "Square identity matrix.", identity),
+        f!("TENSOR.DIAGONAL", 1, 1, MathTrig, A, "TENSOR.DIAGONAL(matrix)", "Main diagonal of a matrix.", diagonal),
+        f!("TENSOR.TRACE", 1, 1, MathTrig, A, "TENSOR.TRACE(matrix)", "Sum of the square matrix diagonal.", trace),
+        f!("TENSOR.FLATTEN", 1, 1, MathTrig, A, "TENSOR.FLATTEN(tensor)", "Shared row-major rank-one tensor.", flatten),
+        f!("TENSOR.CHOLESKY", 1, 1, MathTrig, A, "TENSOR.CHOLESKY(matrix)", "Lower factor of a symmetric positive-definite matrix.", cholesky),
+        f!("TENSOR.PINV", 2, 2, MathTrig, A, "TENSOR.PINV(matrix, rtol)", "Truncated-SVD pseudoinverse at relative tolerance.", pinv),
         f!("TENSOR.SUM", 1, 2, MathTrig, A, "TENSOR.SUM(tensor, [axis])", "Sum all values or reduce one axis.", sum),
         f!("TENSOR.MEAN", 1, 2, MathTrig, A, "TENSOR.MEAN(tensor, [axis])", "Mean of all values or one axis.", mean),
         f!("TENSOR.MATMUL", 2, 2, MathTrig, A, "TENSOR.MATMUL(a,b)", "Matrix product.", matmul),
