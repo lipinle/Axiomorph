@@ -125,7 +125,11 @@ fn page_control(ui: &mut Ui, label: &str, page: &mut usize, n: usize, size: usiz
     let pages = n.div_ceil(size).max(1);
     *page = (*page).min(pages - 1);
     ui.horizontal(|ui| {
-        ui.label(format!("{label}: {} / {pages}", *page + 1));
+        ui.label(label);
+        let mut selected = *page + 1;
+        ui.add(egui::DragValue::new(&mut selected).range(1..=pages).speed(1.));
+        *page = selected.clamp(1, pages) - 1;
+        ui.label(format!("/ {pages}"));
         if ui.add_enabled(*page > 0, egui::Button::new("‹")).clicked() {
             *page -= 1;
         }
@@ -133,6 +137,25 @@ fn page_control(ui: &mut Ui, label: &str, page: &mut usize, n: usize, size: usiz
             *page += 1;
         }
     });
+}
+
+// The clipboard contains only the displayed slice page, not the backing tensor.
+fn page_tsv(rows: std::ops::Range<usize>, cols: std::ops::Range<usize>, value: impl Fn(usize, usize) -> Option<f64>) -> String {
+    let mut result = String::new();
+    for (i, r) in rows.enumerate() {
+        if i != 0 {
+            result.push('\n');
+        }
+        for (j, c) in cols.clone().enumerate() {
+            if j != 0 {
+                result.push('\t');
+            }
+            if let Some(v) = value(r, c) {
+                result.push_str(&format!("{v:.17e}"));
+            }
+        }
+    }
+    result
 }
 
 fn stats(t: &TensorBuffer) -> Json {
@@ -247,6 +270,9 @@ pub(super) fn explorer(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &m
             });
         });
     }
+    if rank > 2 && ui.button("Reset fixed coordinates").clicked() {
+        coords.fill(0);
+    }
     set(d, "coordinates", json!(coords));
     let Some((rows, cols)) = plane(shape, ra, ca) else {
         close(ui, open);
@@ -261,20 +287,33 @@ pub(super) fn explorer(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &m
     set(d, "rowPage", json!(rp));
     set(d, "colPage", json!(cp));
     let mut heat = d.values.get("heatmap").and_then(Json::as_bool).unwrap_or(false);
-    ui.checkbox(&mut heat, "Heatmap (visible page range)");
+    let mut full_precision = d.values.get("fullPrecision").and_then(Json::as_bool).unwrap_or(false);
+    ui.horizontal_wrapped(|ui| {
+        ui.checkbox(&mut heat, "Heatmap (visible page range)");
+        ui.checkbox(&mut full_precision, "Full precision");
+    });
     set(d, "heatmap", json!(heat));
+    set(d, "fullPrecision", json!(full_precision));
     let r0 = rp * PAGE_ROWS;
     let r1 = (r0 + PAGE_ROWS).min(rows);
     let c0 = cp * PAGE_COLS;
     let c1 = (c0 + PAGE_COLS).min(cols);
     let value = |r, c| index(shape, &coords, ra, ca, r, c).and_then(|i| t.values().get(i)).copied();
+    ui.horizontal_wrapped(|ui| {
+        ui.label(format!("Rows {}–{} of {rows} · Columns {}–{} of {cols}", r0 + 1, r1, c0 + 1, c1));
+        if ui.button("Copy visible values (TSV)").on_hover_text("Full precision; no headers or hidden values").clicked() {
+            ui.ctx().copy_text(page_tsv(r0..r1, c0..c1, value));
+        }
+    });
     let mut lo = f64::INFINITY;
     let mut hi = f64::NEG_INFINITY;
-    for r in r0..r1 {
-        for c in c0..c1 {
-            if let Some(v) = value(r, c) {
-                lo = lo.min(v);
-                hi = hi.max(v);
+    if heat {
+        for r in r0..r1 {
+            for c in c0..c1 {
+                if let Some(v) = value(r, c) {
+                    lo = lo.min(v);
+                    hi = hi.max(v);
+                }
             }
         }
     }
@@ -289,7 +328,8 @@ pub(super) fn explorer(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &m
                 ui.strong((r + 1).to_string());
                 for c in c0..c1 {
                     if let Some(v) = value(r, c) {
-                        let label = RichText::new(format!("{v:.6e}")).monospace();
+                        let shown = if full_precision { format!("{v:.17e}") } else { format!("{v:.6e}") };
+                        let label = RichText::new(shown).monospace();
                         let label = if heat { label.background_color(heat_color(v, lo, hi)).color(Color32::BLACK) } else { label };
                         ui.label(label).on_hover_text(format!("Full value: {v:.17e}"));
                     } else {
@@ -469,6 +509,23 @@ mod tests {
     fn large_plane_last_page_does_not_materialize_tensor() {
         assert_eq!(plane(&[256, 256, 128], 0, 2), Some((256, 128)));
         assert_eq!(index(&[256, 256, 128], &[0, 255, 0], 0, 2, 255, 127), Some(8_388_607));
+    }
+    #[test]
+    fn clipboard_page_is_bounded_ordered_and_round_trips() {
+        let values = [f64::MAX, -0.0, f64::MIN_POSITIVE, 1.2345678901234567];
+        let mut calls = 0;
+        let tsv = page_tsv(12..14, 8..10, |r, c| {
+            assert!((12..14).contains(&r));
+            assert!((8..10).contains(&c));
+            Some(values[(r - 12) * 2 + c - 8])
+        });
+        for (field, expected) in tsv.split_whitespace().zip(values) {
+            assert_eq!(field.parse::<f64>().unwrap().to_bits(), expected.to_bits());
+            calls += 1;
+        }
+        assert_eq!(calls, 4);
+        assert_eq!(tsv.lines().count(), 2);
+        assert_eq!(page_tsv(0..1, 0..2, |_, c| (c == 1).then_some(1.)), "\t1.00000000000000000e0");
     }
     #[test]
     fn statistics_and_heatmap_handle_extreme_finite_values() {
