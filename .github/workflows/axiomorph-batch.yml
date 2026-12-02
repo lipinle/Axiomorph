@@ -108,9 +108,9 @@ jobs:
           else:
               message = os.environ["MESSAGE"]
               prefix = "[validate-checks]"
-              if prefix in message:
-                  lines = [line for line in message.splitlines() if line.startswith(prefix)]
-                  if len(lines) != 1 or message.count(prefix) != 1:
+              lines = [line for line in message.splitlines() if line.startswith(prefix)]
+              if lines:
+                  if len(lines) != 1:
                       raise SystemExit("Expected one explicit validation selection line")
                   requested = json.loads(lines[0][len(prefix):].strip())
                   if not isinstance(requested, list) or not requested or any(not isinstance(x, str) for x in requested):
@@ -129,8 +129,10 @@ jobs:
                   requested = clippy + tensor_bench + ["rustfmt"]
               elif "[validate-memory]" in message:
                   requested = build + regression + clippy + ["rustfmt", "benchmark-gc"]
-              else:
+              elif "[validate-phase9]" in message:
                   requested = list(rows)
+              else:
+                  raise SystemExit("Missing explicit validation selection line")
           selected = []
           for name in requested:
               if name not in aliases and name not in rows:
