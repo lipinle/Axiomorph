@@ -1,6 +1,7 @@
 //! Bounded NumPy NPY interchange. No file-system access or Python evaluation.
 //! Supports v1/v2/v3 headers, C-order finite float64 and scalar tensors.
 use crate::{Result, Tensor, TensorError, shape};
+use std::io::Read;
 
 const MAGIC: &[u8] = b"\x93NUMPY";
 const MAX_HEADER: usize = 16 * 1024;
@@ -92,17 +93,26 @@ pub fn decode_npy(bytes: &[u8]) -> Result<Tensor> {
 }
 
 fn decode_npy_limited(bytes: &[u8], remaining: usize) -> Result<Tensor> {
-    if !bytes.starts_with(MAGIC) {
+    let mut reader = bytes;
+    decode_npy_reader(&mut reader, bytes.len(), remaining)
+}
+
+fn read_header(reader: &mut impl Read, declared: usize) -> Result<(bool, Vec<usize>, usize)> {
+    let mut prefix = [0_u8; 8];
+    reader.read_exact(&mut prefix).map_err(|_| invalid())?;
+    if !prefix.starts_with(MAGIC) {
         return Err(invalid());
     }
-    let (start, length) = match bytes.get(6..8) {
-        Some([1, 0]) => {
-            let raw = bytes.get(8..10).ok_or_else(invalid)?;
-            (10_usize, usize::from(u16::from_le_bytes(raw.try_into().map_err(|_| invalid())?)))
+    let (start, length) = match &prefix[6..] {
+        [1, 0] => {
+            let mut raw = [0_u8; 2];
+            reader.read_exact(&mut raw).map_err(|_| invalid())?;
+            (10_usize, usize::from(u16::from_le_bytes(raw)))
         }
-        Some([2 | 3, 0]) => {
-            let raw = bytes.get(8..12).ok_or_else(invalid)?;
-            (12_usize, usize::try_from(u32::from_le_bytes(raw.try_into().map_err(|_| invalid())?)).map_err(|_| invalid())?)
+        [2 | 3, 0] => {
+            let mut raw = [0_u8; 4];
+            reader.read_exact(&mut raw).map_err(|_| invalid())?;
+            (12_usize, usize::try_from(u32::from_le_bytes(raw)).map_err(|_| invalid())?)
         }
         _ => return Err(invalid()),
     };
@@ -110,27 +120,46 @@ fn decode_npy_limited(bytes: &[u8], remaining: usize) -> Result<Tensor> {
         return Err(TensorError::Budget);
     }
     let end = start.checked_add(length).ok_or(TensorError::Budget)?;
-    let header = bytes.get(start..end).ok_or_else(invalid)?;
-    if !header.is_ascii() || !header.ends_with(b"\n") || !end.is_multiple_of(16) {
+    if end > declared || !end.is_multiple_of(16) {
         return Err(invalid());
     }
-    let (little, dims) = header_fields(std::str::from_utf8(header).map_err(|_| invalid())?)?;
+    let mut header = vec![0_u8; length];
+    reader.read_exact(&mut header).map_err(|_| invalid())?;
+    if !header.is_ascii() || !header.ends_with(b"\n") {
+        return Err(invalid());
+    }
+    let (little, dims) = header_fields(std::str::from_utf8(&header).map_err(|_| invalid())?)?;
+    Ok((little, dims, end))
+}
+
+// Parse and preflight the complete header before allocating numerical data.
+// NPZ uses this same decoder directly on the ZIP entry, avoiding a second
+// full-size uncompressed byte buffer. Read to EOF to force its CRC check.
+fn decode_npy_reader(reader: &mut impl Read, declared: usize, remaining: usize) -> Result<Tensor> {
+    let (little, dims, end) = read_header(reader, declared)?;
     let count = shape::size(&dims)?;
     if count > remaining {
         return Err(TensorError::Budget);
     }
-    let data = bytes.get(end..).ok_or_else(invalid)?;
-    if count.checked_mul(8) != Some(data.len()) {
+    if count.checked_mul(8).and_then(|n| n.checked_add(end)) != Some(declared) {
         return Err(invalid());
     }
     let mut values = Vec::new();
     values.try_reserve_exact(count).map_err(|_| TensorError::Budget)?;
-    for &raw in data.as_chunks::<8>().0 {
-        let v = if little { f64::from_le_bytes(raw) } else { f64::from_be_bytes(raw) };
-        if !v.is_finite() {
-            return Err(TensorError::NonFinite);
+    let mut buf = [0_u8; 8192];
+    while values.len() < count {
+        let n = (count - values.len()).min(buf.len() / 8) * 8;
+        reader.read_exact(&mut buf[..n]).map_err(|_| invalid())?;
+        for &raw in buf[..n].as_chunks::<8>().0 {
+            let v = if little { f64::from_le_bytes(raw) } else { f64::from_be_bytes(raw) };
+            if !v.is_finite() {
+                return Err(TensorError::NonFinite);
+            }
+            values.push(v);
         }
-        values.push(v);
+    }
+    if reader.read(&mut [0_u8; 1]).map_err(|_| invalid())? != 0 {
+        return Err(invalid());
     }
     Tensor::from_values(&dims, values)
 }
@@ -175,7 +204,11 @@ fn valid_name(name: &str) -> bool {
 /// Load a bounded archive of named NPY tensors. Never extract files or evaluate Python.
 /// Names are restricted to simple ASCII identifiers. All entries must be supported.
 pub fn decode_npz(bytes: &[u8]) -> Result<Vec<(String, Tensor)>> {
-    use std::io::{Cursor, Read};
+    decode_npz_limited(bytes, crate::MAX_ELEMENTS)
+}
+
+fn decode_npz_limited(bytes: &[u8], mut remaining: usize) -> Result<Vec<(String, Tensor)>> {
+    use std::io::Cursor;
     if bytes.len() > MAX_PACKED_BYTES {
         return Err(TensorError::Budget);
     }
@@ -186,7 +219,6 @@ pub fn decode_npz(bytes: &[u8]) -> Result<Vec<(String, Tensor)>> {
     if archive.len() != entries {
         return Err(invalid());
     }
-    let mut remaining = crate::MAX_ELEMENTS;
     let mut tensors: Vec<(String, Tensor)> = Vec::with_capacity(entries);
     for i in 0..entries {
         let mut entry = archive.by_index(i).map_err(|_| invalid())?;
@@ -200,15 +232,7 @@ pub fn decode_npz(bytes: &[u8]) -> Result<Vec<(String, Tensor)>> {
         if declared > limit {
             return Err(TensorError::Budget);
         }
-        let mut data = Vec::new();
-        data.try_reserve_exact(declared).map_err(|_| TensorError::Budget)?;
-        data.resize(declared, 0);
-        entry.read_exact(&mut data).map_err(|_| invalid())?;
-        // Force the EOF/CRC check and refuse excess decoded bytes without growing the buffer.
-        if entry.read(&mut [0_u8; 1]).map_err(|_| invalid())? != 0 {
-            return Err(invalid());
-        }
-        let tensor = decode_npy_limited(&data, remaining)?;
+        let tensor = decode_npy_reader(&mut entry, declared, remaining)?;
         remaining -= tensor.len();
         tensors.push((name, tensor));
     }
@@ -301,7 +325,7 @@ pub fn encode_npz(tensors: &[(&str, &Tensor)]) -> Result<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{central_directory_bounds, decode_npy, decode_npy_limited, decode_npz, encode_npy, encode_npz, header_fields};
+    use super::{central_directory_bounds, decode_npy, decode_npy_limited, decode_npy_reader, decode_npz, decode_npz_limited, encode_npy, encode_npz, header_fields};
     use crate::{Tensor, TensorError};
 
     #[test]
@@ -363,6 +387,34 @@ mod tests {
         let start = u32::from_le_bytes(bytes[end + 16..end + 20].try_into().unwrap()) as usize;
         bytes[start + 8] |= 1; // encrypted central-directory entry
         assert!(decode_npz(&bytes).is_err());
+    }
+
+    #[test]
+    fn streaming_decoder_checks_shape_and_budget_before_reading_payload() {
+        let t = Tensor::from_values(&[2], vec![1., 2.]).unwrap();
+        let encoded = encode_npy(&t).unwrap();
+        let header_end = encoded.len() - t.len() * 8;
+        for (declared, remaining) in [(encoded.len() + 8, 2), (encoded.len(), 1), (encoded.len() - 8, 2)] {
+            let mut reader = std::io::Cursor::new(&encoded);
+            assert!(decode_npy_reader(&mut reader, declared, remaining).is_err());
+            assert_eq!(reader.position(), header_end as u64);
+        }
+        let mut reader = std::io::Cursor::new(&encoded[..encoded.len() - 1]);
+        assert!(decode_npy_reader(&mut reader, encoded.len(), 2).is_err());
+        let mut extra = encoded.clone();
+        extra.push(0);
+        assert!(decode_npy_reader(&mut extra.as_slice(), encoded.len(), 2).is_err());
+    }
+
+    #[test]
+    fn streaming_npz_checks_cumulative_budget_and_multiple_chunks() {
+        let a = Tensor::full(&[1025], -0.0).unwrap();
+        let b = Tensor::from_values(&[2], vec![1., f64::from_bits(1)]).unwrap();
+        let bytes = encode_npz(&[("a", &a), ("b", &b)]).unwrap();
+        assert_eq!(decode_npz_limited(&bytes, 1026).unwrap_err(), TensorError::Budget);
+        let decoded = decode_npz_limited(&bytes, 1027).unwrap();
+        assert_eq!(decoded[0].1.buffer().values()[1024].to_bits(), (-0.0_f64).to_bits());
+        assert_eq!(decoded[1].1.buffer().values()[1].to_bits(), 1);
     }
 
     #[test]
