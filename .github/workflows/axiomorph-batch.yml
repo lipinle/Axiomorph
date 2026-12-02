@@ -5,11 +5,12 @@ name: Axiomorph - Batch Validation
 # Exact shard names can be dispatched to retry only affected checks.
 # Phase 11 test-only fixes reuse the three targeted validation shards.
 # Automatic entry changes run the affected native, engine, calculation and UI shards.
-# Automation-only push: use one commit-message line [validate-checks] ["rustfmt", "regression-ui"]
+# Explicit push on automation or hardening: use one commit-message line [validate-checks] ["rustfmt", "regression-ui"]
+# Hardening accepts only manual dispatch or an explicit selection marker.
 # The planner rejects malformed lists and unknown shard names. Unmarked pushes skip validation.
 on:
   push:
-    branches: [automation/axiomorph-24h]
+    branches: [automation/axiomorph-24h, hardening/feature-freeze]
   workflow_dispatch:
     inputs:
       checks:
@@ -31,7 +32,7 @@ concurrency:
 jobs:
   plan:
     name: Select validation shards
-    if: github.repository == 'lipinle/Axiomorph' && github.ref == 'refs/heads/automation/axiomorph-24h' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-phase9]') || contains(github.event.head_commit.message, '[validate-phase9-bench]') || contains(github.event.head_commit.message, '[validate-memory]') || contains(github.event.head_commit.message, '[validate-rustfmt]') || contains(github.event.head_commit.message, '[validate-phase11]') || contains(github.event.head_commit.message, '[validate-phase11-fix]') || contains(github.event.head_commit.message, '[validate-phase11-auto]') || contains(github.event.head_commit.message, '[validate-phase12]') || contains(github.event.head_commit.message, '[validate-checks]'))
+    if: github.repository == 'lipinle/Axiomorph' && ((github.ref == 'refs/heads/automation/axiomorph-24h' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-phase9]') || contains(github.event.head_commit.message, '[validate-phase9-bench]') || contains(github.event.head_commit.message, '[validate-memory]') || contains(github.event.head_commit.message, '[validate-rustfmt]') || contains(github.event.head_commit.message, '[validate-phase11]') || contains(github.event.head_commit.message, '[validate-phase11-fix]') || contains(github.event.head_commit.message, '[validate-phase11-auto]') || contains(github.event.head_commit.message, '[validate-phase12]') || contains(github.event.head_commit.message, '[validate-checks]'))) || (github.ref == 'refs/heads/hardening/feature-freeze' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[validate-checks]'))))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
