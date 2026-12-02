@@ -44,7 +44,7 @@ mod tests {
     }
 
     fn absolute() -> &'static str {
-        if cfg!(windows) { r"C:\NightlyData\profiles\gridcraft" } else { "/nightly-data/profiles/axiomorph" }
+        if cfg!(windows) { r"C:\NightlyData\profiles\axiomorph" } else { "/nightly-data/profiles/axiomorph" }
     }
 
     fn nightly() -> Vec<OsString> {

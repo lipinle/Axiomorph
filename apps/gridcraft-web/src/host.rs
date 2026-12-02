@@ -1,22 +1,22 @@
-//! Host modes: a page that runs GridCraft (as an iframe, or in its own document) opens workbooks
+//! Host modes: a page that runs Axiomorph (as an iframe, or in its own document) opens workbooks
 //! in it and stores what it saves instead of the browser downloading. The messages and the two
 //! transports are `craft-web-host`'s (storytold/craft-libs), the same contract as the other Craft
-//! apps' bridges, with the `gridcraft:` prefix. This module is GridCraft's part of it.
+//! apps' bridges, with the `axiomorph:` prefix. This module is Axiomorph's part of it.
 //!
 //! - `?host=parent` (an `<iframe>`, such as a Nextcloud app) talks to the same-origin parent over
 //!   `postMessage`; `data-host="page"` on the canvas (the page's own document, no iframe) uses
 //!   DOM `CustomEvent`s on the canvas instead. `?host=parent` wins when both are present. With no
 //!   parent, or a parent on another origin, there is no bridge: the normal app with downloads.
-//! - `gridcraft:ready` once the app is listening; send a file now. GridCraft reads bytes, so it
+//! - `axiomorph:ready` once the app is listening; send a file now. Axiomorph reads bytes, so it
 //!   says `file: false` and a host sends `bytes`.
-//! - `gridcraft:open` (from the host): `{ name, bytes }`. It opens like a workbook picked with
+//! - `axiomorph:open` (from the host): `{ name, bytes }`. It opens like a workbook picked with
 //!   File › Open or dropped on the window; a file over [`MAX_OPEN_BYTES`] is refused before it is
 //!   copied.
-//! - `gridcraft:save` (to the host): `{ name, saveAs, bytes, export }` for every file GridCraft
+//! - `axiomorph:save` (to the host): `{ name, saveAs, bytes, export }` for every file Axiomorph
 //!   would otherwise download. With `export: false`, the host stores the XLSX workbook; with
 //!   `export: true`, it stores a separate file (such as a PDF) without replacing the workbook.
 //!   `saveAs` remains `false`; it does not distinguish Save from Save As here.
-//! - `gridcraft:dirty` whenever unsaved changes appear or go away, `gridcraft:failed` when the
+//! - `axiomorph:dirty` whenever unsaved changes appear or go away, `axiomorph:failed` when the
 //!   app couldn't start.
 //!
 //! In both host modes the page starts with an empty workbook instead of a sample, saves and PDF
@@ -34,8 +34,8 @@ use wasm_bindgen::JsValue;
 use crate::host_save::{SaveMessage, sync_saved};
 use crate::hostmode::open_name;
 
-/// The app id in the host messages (`gridcraft:ready`).
-const APP: &str = "gridcraft";
+/// The app id in the host messages (`axiomorph:ready`).
+const APP: &str = "axiomorph";
 
 /// The largest workbook taken from the host page, refused before it is copied.
 const MAX_OPEN_BYTES: u64 = 512 << 20;
@@ -52,7 +52,7 @@ pub struct Bridge {
 }
 
 impl Bridge {
-    /// The bridge for this page, or `None` when GridCraft isn't hosted: no `?host=parent` and no
+    /// The bridge for this page, or `None` when Axiomorph isn't hosted: no `?host=parent` and no
     /// `data-host="page"` on the canvas, an unframed `?host=parent` page (it stays the normal app
     /// with downloads), or a parent on another origin.
     pub fn detect(canvas: &web_sys::HtmlCanvasElement) -> Option<Self> {
@@ -161,7 +161,7 @@ impl SaveTarget {
 /// the app's memory (the data's own length, not the host's claim).
 fn deliver_open(inbox: &Inbox, ctx: &egui::Context, name: &str, data: &FileData) {
     let FileData::Bytes(array) = data else {
-        log::warn!("host file {name} came as a File; GridCraft reads bytes only; not opened");
+        log::warn!("host file {name} came as a File; Axiomorph reads bytes only; not opened");
         return;
     };
     if data.size() > MAX_OPEN_BYTES as f64 {

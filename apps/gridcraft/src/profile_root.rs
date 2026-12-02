@@ -1,5 +1,5 @@
-//! GridCraft's nightly profile specification and control-directory boundary, backed by
-//! `craft-nightly`. Every stable place a GridCraft build keeps user state or installs is fenced off
+//! Axiomorph's nightly profile specification and control-directory boundary, backed by
+//! `craft-nightly`. Every stable place either Axiomorph or GridCraft keeps user state or installs is fenced off
 //! so the two channels can never share a file.
 
 use std::ffi::OsString;
@@ -12,7 +12,7 @@ pub const CONTROL_DIR: &str = "Control";
 
 const PROFILE_FOLDERS: [&str; 2] = [CONTROL_DIR, "logs"];
 
-/// Returns GridCraft's `craft-nightly` isolation specification, preserving every stable data,
+/// Returns Axiomorph's `craft-nightly` isolation specification, preserving every stable data,
 /// token, Flatpak, and installer boundary.
 pub fn app_spec() -> AppProfileSpec {
     let mut forbidden = extra_forbidden_roots(|key| std::env::var_os(key));
@@ -52,6 +52,7 @@ fn extra_forbidden_roots(env: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf>
         let mut roots = Vec::new();
         if let Some(local) = non_empty_abs(&env, "LOCALAPPDATA") {
             roots.push(local.join("Programs").join("ArtCraft").join("GridCraft"));
+            roots.push(local.join("Programs").join("Axiomorph"));
         }
         if let Some(profile) = non_empty_abs(&env, "USERPROFILE") {
             roots.push(profile.join(".gridcraft"));
@@ -60,6 +61,7 @@ fn extra_forbidden_roots(env: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf>
         for key in ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"] {
             if let Some(base) = non_empty_abs(&env, key) {
                 roots.push(base.join("ArtCraft").join("GridCraft"));
+                roots.push(base.join("Axiomorph"));
             }
         }
         roots
@@ -67,7 +69,7 @@ fn extra_forbidden_roots(env: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf>
 
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        let mut roots: Vec<PathBuf> = ["/usr/bin/gridcraft", "/usr/local/bin/gridcraft", "/opt/gridcraft"].into_iter().map(PathBuf::from).collect();
+        let mut roots: Vec<PathBuf> = ["/usr/bin/gridcraft", "/usr/local/bin/gridcraft", "/opt/gridcraft", "/usr/bin/axiomorph", "/usr/local/bin/axiomorph", "/opt/axiomorph"].into_iter().map(PathBuf::from).collect();
         // The stable Flatpak keeps its data in its own per-app folder.
         if let Some(home) = non_empty_abs(&env, "HOME") {
             roots.push(home.join(".var/app/ai.storyteller.gridcraft"));
@@ -78,12 +80,15 @@ fn extra_forbidden_roots(env: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf>
 
     #[cfg(target_os = "macos")]
     {
-        let mut roots = vec![PathBuf::from("/Applications/GridCraft.app")];
+        let mut roots = vec![PathBuf::from("/Applications/GridCraft.app"), PathBuf::from("/Applications/Axiomorph.app")];
         if let Some(home) = non_empty_abs(&env, "HOME") {
             let library = home.join("Library");
             roots.push(library.join("Preferences/ai.storyteller.gridcraft.plist"));
             roots.push(library.join("Saved Application State/ai.storyteller.gridcraft.savedState"));
             roots.push(home.join("Applications/GridCraft.app"));
+            roots.push(home.join("Applications/Axiomorph.app"));
+            roots.push(library.join("Preferences/io.github.lipinle.axiomorph.plist"));
+            roots.push(library.join("Saved Application State/io.github.lipinle.axiomorph.savedState"));
         }
         roots
     }
@@ -241,6 +246,7 @@ mod tests {
             assert!(roots.contains(&PathBuf::from("/usr/bin/gridcraft")));
             assert!(roots.contains(&PathBuf::from("/usr/local/bin/gridcraft")));
             assert!(roots.contains(&PathBuf::from("/opt/gridcraft")));
+            assert!(roots.contains(&PathBuf::from("/opt/axiomorph")));
             assert!(roots.contains(&home.join(".var/app/ai.storyteller.gridcraft")));
         }
         #[cfg(target_os = "macos")]

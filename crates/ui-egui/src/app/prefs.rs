@@ -28,7 +28,7 @@ impl SheetApp {
     }
 
     /// Look for a newer release once, in the background, as the desktop app starts (a no-op on the
-    /// web). A found release opens the update prompt; nothing is shown when GridCraft is current.
+    /// web). A found release opens the update prompt; nothing is shown when Axiomorph is current.
     /// A nightly channel has no update feed of its own: the Launcher installs and replaces it.
     pub fn start_update_check(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
@@ -37,7 +37,7 @@ impl SheetApp {
         }
     }
 
-    /// Help ▸ Check for Updates…: look now, and say so when GridCraft is up to date or the check fails.
+    /// Help ▸ Check for Updates…: look now, and say so when Axiomorph is up to date or the check fails.
     pub fn check_for_updates(&mut self) {
         // Never from the nightly channel: a check would download into, and record in, the stable
         // app's folders, and an install would replace a Launcher-managed copy.
@@ -49,7 +49,7 @@ impl SheetApp {
         updates_ui::start(self, true);
         #[cfg(target_arch = "wasm32")]
         {
-            self.message = Some(("GridCraft".into(), "The web version is always the latest release.".into()));
+            self.message = Some(("Axiomorph".into(), "The web version is always the latest release.".into()));
         }
     }
 
@@ -58,7 +58,7 @@ impl SheetApp {
     /// process ends there, since the app is then never dropped.
     pub fn start_pending_update(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
-        if crate::UPDATES_ENABLED {
+        if crate::UPDATES_ENABLED && crate::channel::stable_services_allowed() {
             updates_ui::start_pending_update(self);
         }
     }

@@ -245,6 +245,21 @@ pub(super) fn explorer(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &m
             ui.label("File path");
             ui.add(egui::TextEdit::singleline(&mut path_text).desired_width(280.).char_limit(4096));
         });
+        ui.horizontal_wrapped(|ui| {
+            if let Some(pick) = &app.services.pick_tensor
+                && ui.button("Browse input").clicked()
+                && let Some(path) = pick()
+            {
+                path_text = path;
+            }
+            if let Some(pick) = &app.services.pick_tensor_save {
+                for (label, suggested) in [("Save NPY…", "Tensor.npy"), ("Save NPZ…", "Tensors.npz"), ("Save XLSX…", "Tensor.xlsx")] {
+                    if ui.button(label).clicked() && let Some(path) = pick(suggested) {
+                        path_text = path;
+                    }
+                }
+            }
+        });
         set(d, "numpyPath", json!(path_text));
         let path = text(d, "numpyPath");
         let active = app.session.active().is_some_and(|doc| Some(doc.uid) == doc_uid(d));

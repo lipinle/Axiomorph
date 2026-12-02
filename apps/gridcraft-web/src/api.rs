@@ -1,4 +1,4 @@
-//! `window.gridcraft`: the page command API (`craft-web-api`, storytold/craft-libs#413) over the
+//! `window.axiomorph`: the page command API (`craft-web-api`, storytold/craft-libs#413) over the
 //! app's own control channel, the one the desktop control server drives (`docs/control-protocol.md`).
 //!
 //! The crate owns the JavaScript side (`request`, `execute`, `commands`, `docInspect`, `uiInspect`,
@@ -68,10 +68,10 @@ mod web {
     use super::{POLL_MS, Pending};
 
     /// The app id in `window.<app>`.
-    const APP: &str = "gridcraft";
+    const APP: &str = "axiomorph";
 
-    /// Give the app its control queue and put `window.gridcraft` on the page. An existing
-    /// `window.gridcraft` keeps the functions it already has.
+    /// Give the app its control queue and put `window.axiomorph` on the page. An existing
+    /// `window.axiomorph` keeps the functions it already has.
     pub fn install(app: &mut SheetApp, ctx: egui::Context) {
         let (queue, requests) = channel::<ControlRequest>();
         app.control_rx = Some(requests);

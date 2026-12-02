@@ -88,7 +88,7 @@ impl eframe::App for App {
         save_prefs(&self.app);
         // A ready update installs once the process has exited. The macOS exit below skips
         // dropping the app, so the helper is started here. A nightly has no updater at all.
-        if gridcraft_ui_egui::channel::stable_services_allowed() {
+        if gridcraft_ui_egui::UPDATES_ENABLED && gridcraft_ui_egui::channel::stable_services_allowed() {
             self.app.start_pending_update();
         }
         // The Nightly session record is finished here: every way of quitting reaches `on_exit`,
@@ -203,6 +203,18 @@ fn services() -> Services {
                 .add_filter("CSV", &["csv"])
                 .pick_file()
                 .and_then(|p| p.to_str().map(str::to_string))
+        })),
+        pick_tensor: Some(Box::new(|| {
+            rfd::FileDialog::new().add_filter("NumPy arrays", &["npy", "npz"]).pick_file().and_then(|p| p.to_str().map(str::to_string))
+        })),
+        pick_tensor_save: Some(Box::new(|suggested| {
+            let extension = std::path::Path::new(suggested).extension().and_then(|e| e.to_str()).unwrap_or("npy");
+            let path = rfd::FileDialog::new()
+                .set_file_name(suggested)
+                .add_filter("Tensor export", &[extension])
+                .save_file()?;
+            let path = if path.extension().is_none() { path.with_extension(extension) } else { path };
+            path.to_str().map(str::to_owned)
         })),
         pick_picture: Some(Box::new(|| {
             rfd::FileDialog::new()
@@ -433,7 +445,7 @@ fn main() -> eframe::Result<()> {
             log::error!("{report}");
         } else {
             // `eprintln!` panics on a broken stderr pipe, and a panic inside the panic hook aborts.
-            let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("gridcraft: {report}\n"));
+            let _ = std::io::Write::write_fmt(&mut std::io::stderr(), format_args!("axiomorph: {report}\n"));
         }
     }));
     let args: Vec<String> = arguments.iter().map(|a| a.to_string_lossy().into_owned()).collect();
@@ -492,7 +504,7 @@ fn main() -> eframe::Result<()> {
     app.watch_desktop_theme();
     // The updater is a stable-only service: a nightly is installed, replaced and updated by the
     // Launcher, so it never checks for one, never prompts and never writes craft-update's state.
-    if !nightly {
+    if gridcraft_ui_egui::UPDATES_ENABLED && !nightly {
         app.start_update_check();
     }
     load_prefs(&mut app);
@@ -538,7 +550,10 @@ fn main() -> eframe::Result<()> {
     // the stable one by a dock, a window manager rule or the taskbar (Windows AUMID above). A
     // Flatpak package carries its own id instead, which is what its .desktop file and portal name.
     let window_app_id =
-        std::env::var("FLATPAK_ID").ok().filter(|id| !id.is_empty()).unwrap_or_else(|| gridcraft_ui_egui::channel::app_id().to_string());
+        std::env::var("FLATPAK_ID")
+        .ok()
+        .filter(|id| id == gridcraft_ui_egui::channel::APP_ID || id == gridcraft_ui_egui::channel::NIGHTLY_PACKAGE_ID)
+        .unwrap_or_else(|| gridcraft_ui_egui::channel::app_id().to_string());
     let mut viewport = egui::ViewportBuilder::default()
         .with_title(gridcraft_ui_egui::channel::default_title())
         .with_inner_size([1440.0, 900.0])
