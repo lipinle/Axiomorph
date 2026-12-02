@@ -12,11 +12,15 @@ A native CPU scientific array engine backed by ndarray, faer and Rayon, with an 
 
 ## Numerical operations
 
-Construction, checked shape/index operations, reshape, slicing, permutation, broadcasting, concatenate/stack/gather, elementwise operations and reductions. General contraction and matrix multiply use faer. Einsum supports one to four operands, explicit or implicit ASCII output, repeated labels, reductions and retained shared axes. No ellipsis or unequal-label broadcasting. Matrix methods include LU solve/inverse/determinant, QR, thin SVD, trace, norm and numerical rank. Eigen decomposition is not yet supported.
+Construction, checked shape/index operations, reshape, slicing, permutation, broadcasting, concatenate/stack/gather, elementwise operations and reductions. General contraction and matrix multiply use faer. Einsum supports one to four operands, explicit or implicit ASCII output, repeated labels, reductions and retained shared axes. No ellipsis or unequal-label broadcasting. Matrix methods include LU solve/inverse/determinant, QR, thin SVD, trace, norm and numerical rank. Eigen decomposition is not yet supported. Worksheet functions include TENSOR.QR(matrix, "Q" or "R"), TENSOR.SVD(matrix, "U", "S" or "V"), TENSOR.MATRIXRANK(matrix, rtol), TENSOR.NORM(tensor) and TENSOR.RCOND(matrix). Each decomposition is charged against the worksheet evaluation budget.
 
 Computed zero LU pivots are rejected; finite solutions are not guaranteed to be accurate for ill-conditioned inputs. Inspect reciprocal spectral condition number using `reciprocal_condition_2()` or `TENSOR.RCOND(matrix)`. Near zero indicates numerical sensitivity.
 
 Per-operation limits include 1 billion estimated scalar multiply-accumulates for contraction, 20 million general einsum work units and 100 million factorization work units. Contractions additionally cap estimated explicit temporary payloads at 192 MiB. These are not global process RSS guarantees. Worksheet work budgets can refuse a request earlier.
+
+## Scientific preview
+
+Tensor Explorer renders only the selected 12 × 8 slice page. Heatmap, row/column profiles and a 12-bin histogram use visible data only; no full-tensor render or copy is required. Full statistics remain an explicit action.
 
 ## Worksheet and files
 

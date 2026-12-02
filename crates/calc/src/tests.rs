@@ -3343,6 +3343,30 @@ mod tensor_formula_tests {
     }
 
     #[test]
+    fn tensor_decomposition_formulas_and_implicit_einsum() {
+        let mut t = T::new();
+        t.set("A1", "3");
+        t.set("A2", "0");
+        t.set("A3", "0");
+        t.set("A4", "4");
+        t.set("B1", "=TENSOR(A1:A4,\"2,2\")");
+        t.set("C1", "=TENSOR.NORM(B1)");
+        assert_eq!(t.num("C1"), 5.);
+        t.set("C2", "=TENSOR.GET(TENSOR.SVD(B1,\"S\"),1)");
+        assert!((t.num("C2") - 4.).abs() < 1e-9);
+        t.set("C3", "=TENSOR.MATRIXRANK(B1,0.000001)");
+        assert_eq!(t.num("C3"), 2.);
+        t.set("C4", "=TENSOR.RCOND(B1)");
+        assert!((t.num("C4") - 0.75).abs() < 1e-9);
+        t.set("C5", "=TENSOR.GET(TENSOR.EINSUM(\"ii\",B1))");
+        assert_eq!(t.num("C5"), 7.);
+        t.set("C6", "=TENSOR.QR(B1,\"X\")");
+        assert_eq!(t.get("C6"), Value::Error(CellError::Value));
+        t.set("C7", "=TENSOR.SHAPE(TENSOR.QR(B1,\"Q\"))");
+        assert_eq!(t.get("C7"), Value::from("2,2"));
+    }
+
+    #[test]
     fn tensor_errors_and_regular_formulas() {
         let mut t = T::new();
         t.set("A1", "=TENSOR.FULL(\"4096,4096\",1)");

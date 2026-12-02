@@ -158,11 +158,15 @@ fn page_tsv(rows: std::ops::Range<usize>, cols: std::ops::Range<usize>, value: i
     result
 }
 
-// Plot only the selected visible row. Normalize before subtracting to avoid overflow.
+// Normalize only when direct subtraction would overflow; preserve small differences.
 fn plot_fraction(value: f64, lo: f64, hi: f64) -> f32 {
     let scale = lo.abs().max(hi.abs());
     if lo == hi || scale == 0. {
         return 0.5;
+    }
+    let direct_span = hi - lo;
+    if direct_span.is_finite() && direct_span > 0. {
+        return ((value - lo) / direct_span).clamp(0., 1.) as f32;
     }
     let span = hi / scale - lo / scale;
     if span == 0. {
@@ -171,14 +175,14 @@ fn plot_fraction(value: f64, lo: f64, hi: f64) -> f32 {
     ((value / scale - lo / scale) / span).clamp(0., 1.) as f32
 }
 
-fn visible_line(ui: &mut Ui, values: &[f64]) {
+fn visible_line(ui: &mut Ui, values: &[f64], label: &str, first: usize) {
     if values.is_empty() {
         return;
     }
     let lo = values.iter().copied().fold(f64::INFINITY, f64::min);
     let hi = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    ui.label(format!("Visible row range: {lo:.6e} … {hi:.6e}"));
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width().max(1.), 100.), egui::Sense::hover());
+    ui.label(format!("{label} {}–{} · {lo:.6e} … {hi:.6e}", first + 1, first + values.len()));
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width().max(16.), 100.), egui::Sense::hover());
     let rect = rect.shrink(4.);
     let painter = ui.painter();
     let color = ui.visuals().text_color();
@@ -193,6 +197,98 @@ fn visible_line(ui: &mut Ui, values: &[f64]) {
     }
     for point in points {
         painter.circle_filled(point, 2.5, color);
+    }
+    if lo <= 0. && hi >= 0. && lo != hi {
+        let y = rect.bottom() - rect.height() * plot_fraction(0., lo, hi);
+        painter.line_segment([egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)], egui::Stroke::new(0.5, color));
+    }
+}
+
+const HISTOGRAM_BINS: usize = 12;
+
+fn histogram(values: &[f64]) -> Option<([usize; HISTOGRAM_BINS], f64, f64)> {
+    if values.is_empty() {
+        return None;
+    }
+    let lo = values.iter().copied().fold(f64::INFINITY, f64::min);
+    let hi = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let mut bins = [0; HISTOGRAM_BINS];
+    for &value in values {
+        let bin = ((plot_fraction(value, lo, hi) * HISTOGRAM_BINS as f32) as usize).min(HISTOGRAM_BINS - 1);
+        bins[bin] += 1;
+    }
+    Some((bins, lo, hi))
+}
+
+fn visible_histogram(ui: &mut Ui, values: &[f64]) {
+    let Some((bins, lo, hi)) = histogram(values) else { return };
+    let max = bins.iter().copied().max().unwrap_or(1).max(1);
+    ui.label(format!("Visible page histogram · {} values · {lo:.6e} … {hi:.6e}", values.len()));
+    if lo == hi {
+        ui.label("All displayed values are equal.");
+        return;
+    }
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width().max(16.), 104.), egui::Sense::hover());
+    let rect = rect.shrink(4.);
+    let width = rect.width() / HISTOGRAM_BINS as f32;
+    let color = ui.visuals().text_color();
+    for (i, count) in bins.into_iter().enumerate() {
+        let left = rect.left() + i as f32 * width;
+        let bar = egui::Rect::from_min_max(
+            egui::pos2(left, rect.bottom() - rect.height() * count as f32 / max as f32),
+            egui::pos2(left + width * 0.85, rect.bottom()),
+        );
+        ui.painter().rect_filled(bar, 0., color);
+        let hover = egui::Rect::from_min_max(egui::pos2(left, rect.top()), egui::pos2(left + width, rect.bottom()));
+        ui.interact(hover, ui.id().with(("tensor_histogram", i)), egui::Sense::hover()).on_hover_text(format!("Bin {}: {count} values", i + 1));
+    }
+    ui.label(format!("Maximum bin count: {max} · 12 equal-width bins"));
+}
+
+fn page_plot(ui: &mut Ui, d: &mut Dialog, rows: std::ops::Range<usize>, cols: std::ops::Range<usize>, value: impl Fn(usize, usize) -> Option<f64>) {
+    let mut mode = number(d, "plotMode").min(3);
+    let labels = ["None", "Row profile", "Column profile", "Histogram"];
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Scientific preview");
+        egui::ComboBox::from_id_salt("tensor_plot_mode").selected_text(labels[mode]).show_ui(ui, |ui| {
+            for (i, label) in labels.iter().enumerate() {
+                ui.selectable_value(&mut mode, i, *label);
+            }
+        });
+    });
+    set(d, "plotMode", json!(mode));
+    match mode {
+        1 | 2 => {
+            let range = if mode == 1 { &rows } else { &cols };
+            let key = if mode == 1 { "plotRowIndex" } else { "plotColIndex" };
+            let mut selected = number(d, key).clamp(range.start, range.end - 1) + 1;
+            ui.horizontal(|ui| {
+                ui.label(if mode == 1 { "Row" } else { "Column" });
+                ui.add(egui::DragValue::new(&mut selected).range(range.start + 1..=range.end));
+            });
+            let selected = selected.clamp(range.start + 1, range.end) - 1;
+            set(d, key, json!(selected));
+            let (points, label, first): (Vec<_>, _, _) = if mode == 1 {
+                (cols.clone().filter_map(|c| value(selected, c)).collect(), "Columns", cols.start)
+            } else {
+                (rows.clone().filter_map(|r| value(r, selected)).collect(), "Rows", rows.start)
+            };
+            if points.len() == if mode == 1 { cols.len() } else { rows.len() } {
+                visible_line(ui, &points, label, first);
+            }
+        }
+        3 => {
+            let mut points = Vec::with_capacity(rows.len() * cols.len());
+            for r in rows {
+                for c in cols.clone() {
+                    if let Some(v) = value(r, c) {
+                        points.push(v);
+                    }
+                }
+            }
+            visible_histogram(ui, &points);
+        }
+        _ => {}
     }
 }
 
@@ -433,22 +529,7 @@ pub(super) fn explorer(app: &mut SheetApp, ui: &mut Ui, d: &mut Dialog, open: &m
     if heat {
         ui.label(format!("Page range: {lo:.6e} … {hi:.6e}"));
     }
-    let mut plot = d.values.get("plotRow").and_then(Json::as_bool).unwrap_or(false);
-    ui.checkbox(&mut plot, "Plot visible row");
-    set(d, "plotRow", json!(plot));
-    if plot {
-        let mut row = number(d, "plotRowIndex").clamp(r0, r1 - 1) + 1;
-        ui.horizontal(|ui| {
-            ui.label("Row");
-            ui.add(egui::DragValue::new(&mut row).range(r0 + 1..=r1));
-        });
-        let row = row.clamp(r0 + 1, r1) - 1;
-        set(d, "plotRowIndex", json!(row));
-        let points: Vec<_> = (c0..c1).filter_map(|c| value(row, c)).collect();
-        if points.len() == c1 - c0 {
-            visible_line(ui, &points);
-        }
-    }
+    page_plot(ui, d, r0..r1, c0..c1, value);
     if ui.button("Calculate full tensor statistics").clicked() {
         d.result = Some(stats(&t));
     }
@@ -622,6 +703,17 @@ mod tests {
         assert_eq!(plot_fraction(0., -f64::MAX, f64::MAX), 0.5);
         assert_eq!(plot_fraction(f64::MAX, -f64::MAX, f64::MAX), 1.);
         assert_eq!(plot_fraction(3., 3., 3.), 0.5);
+    }
+    #[test]
+    fn histogram_counts_extremes_and_constant_values() {
+        let (bins, lo, hi) = histogram(&[-f64::MAX, 0., f64::MAX]).unwrap();
+        assert_eq!(bins.iter().sum::<usize>(), 3);
+        assert_eq!(bins[0], 1);
+        assert_eq!(bins[HISTOGRAM_BINS - 1], 1);
+        assert_eq!((lo, hi), (-f64::MAX, f64::MAX));
+        let (bins, _, _) = histogram(&[7.; 96]).unwrap();
+        assert_eq!(bins.iter().sum::<usize>(), 96);
+        assert!(histogram(&[]).is_none());
     }
     #[test]
     fn clipboard_page_is_bounded_ordered_and_round_trips() {

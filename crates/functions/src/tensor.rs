@@ -351,6 +351,44 @@ fn charge_factor(c: &mut dyn Ctx, t: &Tensor, rhs_cols: usize) -> R<()> {
     charge(c, HEAVY_WORK.max(factor.saturating_add(solve)))
 }
 
+fn qr(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    let part = single(at(a, 1)?)?.as_text().ok_or(CellError::Value)?;
+    if !matches!(part, "Q" | "R" | "q" | "r") {
+        return Err(CellError::Value);
+    }
+    let t = load(c, at(a, 0)?)?;
+    charge_factor(c, &t, 0)?;
+    let factors = t.qr().map_err(map_error)?;
+    encode(if part.eq_ignore_ascii_case("Q") { &factors.q } else { &factors.r }, c)
+}
+
+fn svd(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    let part = single(at(a, 1)?)?.as_text().ok_or(CellError::Value)?;
+    if !matches!(part, "U" | "S" | "V" | "u" | "s" | "v") {
+        return Err(CellError::Value);
+    }
+    let t = load(c, at(a, 0)?)?;
+    charge_factor(c, &t, 0)?;
+    if part.eq_ignore_ascii_case("S") {
+        return encode(&t.singular_values().map_err(map_error)?, c);
+    }
+    let factors = t.svd().map_err(map_error)?;
+    encode(if part.eq_ignore_ascii_case("U") { &factors.u } else { &factors.v }, c)
+}
+
+fn matrix_rank(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    let rtol = numeric(at(a, 1)?)?;
+    let t = load(c, at(a, 0)?)?;
+    charge_factor(c, &t, 0)?;
+    Ok(Value::number(t.matrix_rank(rtol).map_err(map_error)? as f64))
+}
+
+fn norm(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    let t = load(c, at(a, 0)?)?;
+    charge(c, 65536 + t.len() as u64)?;
+    Ok(Value::number(t.frobenius_norm().map_err(map_error)?))
+}
+
 fn rcond(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     let t = load(c, at(a, 0)?)?;
     charge_factor(c, &t, 0)?;
@@ -406,6 +444,10 @@ pub(crate) fn specs() -> Vec<FnSpec> {
         f!("TENSOR.EINSUM", 2, 5, MathTrig, A, "TENSOR.EINSUM(expression, a, [b, c, d])", "Einstein summation with explicit or implicit output.", einsum),
         f!("TENSOR.INVERSE", 1, 1, MathTrig, A, "TENSOR.INVERSE(matrix)", "Matrix inverse.", inv),
         f!("TENSOR.DET", 1, 1, MathTrig, A, "TENSOR.DET(matrix)", "Matrix determinant.", det),
+        f!("TENSOR.QR", 2, 2, MathTrig, A, "TENSOR.QR(matrix, part)", "Thin QR: select Q or R.", qr),
+        f!("TENSOR.SVD", 2, 2, MathTrig, A, "TENSOR.SVD(matrix, part)", "Thin SVD: select U, S or V (A = U diag(S) V transpose).", svd),
+        f!("TENSOR.MATRIXRANK", 2, 2, MathTrig, A, "TENSOR.MATRIXRANK(matrix, rtol)", "Numerical matrix rank at explicit relative tolerance.", matrix_rank),
+        f!("TENSOR.NORM", 1, 1, MathTrig, A, "TENSOR.NORM(tensor)", "Stable Frobenius norm.", norm),
         f!("TENSOR.RCOND", 1, 1, MathTrig, A, "TENSOR.RCOND(matrix)", "Reciprocal spectral condition number; near zero indicates sensitivity.", rcond),
         f!("TENSOR.SOLVE", 2, 2, MathTrig, A, "TENSOR.SOLVE(matrix, rhs)", "Solve a linear system.", solve),
     ]

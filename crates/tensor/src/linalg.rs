@@ -143,11 +143,22 @@ impl Tensor {
         Ok(SvdFactors { u: tensor(svd.U())?, s: Self::from_values(&[n], values)?, v: tensor(svd.V())? })
     }
 
+    /// Compute singular values without materializing U and V as TensorBuffers.
+    /// The backend's thin factorization still allocates its own factors.
+    pub fn singular_values(&self) -> Result<Self> {
+        factor_budget(self)?;
+        let a = matrix(self)?;
+        let svd = Svd::new_thin(a.as_ref()).map_err(|_| TensorError::Convergence)?;
+        let s = svd.S().column_vector();
+        let n = self.shape()[0].min(self.shape()[1]);
+        Self::from_values(&[n], (0..n).map(|i| s[i]).collect())
+    }
+
     /// Reciprocal spectral condition number (smallest / largest singular value).
     /// Zero means singular or below Float64 resolution. Values close to zero
     /// indicate sensitivity, even when LU returns a finite solution.
     pub fn reciprocal_condition_2(&self) -> Result<f64> {
-        let s = self.svd()?.s;
+        let s = self.singular_values()?;
         let max = s.max();
         if max == 0. {
             return Ok(0.);
@@ -160,7 +171,7 @@ impl Tensor {
         if !rtol.is_finite() || !(0. ..=1.).contains(&rtol) {
             return Err(TensorError::NonFinite);
         }
-        let s = self.svd()?.s;
+        let s = self.singular_values()?;
         let max = s.max();
         if max == 0. {
             return Ok(0);
