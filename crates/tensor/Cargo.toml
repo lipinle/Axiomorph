@@ -10,14 +10,14 @@ description = "Bounded multidimensional numerical computing for Axiomorph"
 [dependencies]
 craft-opc = { workspace = true }
 gridcraft-core = { workspace = true }
-ndarray = { version = "=0.17.2", features = ["rayon"] }
-faer = { version = "=0.24.4", default-features = false, features = ["std", "rayon", "linalg"] }
-rayon = "=1.12.0"
+ndarray = { workspace = true }
+faer = { workspace = true }
+rayon = { workspace = true }
 thiserror = "2"
 zip = { workspace = true }
 
-[lints.rust]
-unsafe_code = "forbid"
+[lints]
+workspace = true
 
 [[bench]]
 name = "cpu"

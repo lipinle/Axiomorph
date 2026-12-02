@@ -37,7 +37,7 @@ fn indexing_and_shape_operations() {
     assert_eq!(a.flatten().unwrap().shape(), &[6]);
     assert_eq!(a.transpose().unwrap().values(), vec![1., 4., 2., 5., 3., 6.]);
     assert_eq!(a.gather(&[vec![1, 2], vec![0, 0]]).unwrap().values(), vec![6., 1.]);
-    assert_eq!(a.view().shape(), &[2, 3]);
+    assert_eq!(a.view().unwrap().shape(), &[2, 3]);
     assert_eq!(a.contiguous_values(), Some(&[1., 2., 3., 4., 5., 6.][..]));
     assert!(a.slice_step(0, 0, 2, 0).is_err());
     assert!(a.squeeze(0).is_err());

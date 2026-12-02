@@ -7,7 +7,7 @@ fn workbook_adapter_and_reshape_share_allocation() {
     let raw = Arc::new(TensorBuffer::new(vec![128, 128, 8], vec![2.; 131_072]).unwrap());
     let t = Tensor::from_buffer(raw.clone());
     assert!(Arc::ptr_eq(&raw, &t.buffer()));
-    assert_eq!(t.view().as_ptr(), raw.values().as_ptr());
+    assert_eq!(t.view().unwrap().as_ptr(), raw.values().as_ptr());
     let flat = t.reshape(&[131_072]).unwrap();
     assert!(raw.shares_values(&flat.buffer()));
     assert_eq!(flat.get(&[131_071]).unwrap(), 2.);

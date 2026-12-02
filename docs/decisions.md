@@ -185,3 +185,11 @@ such a row bare (`"sep=;";`) and reopens the file garbled (observed: A1 `sep=;;`
 
 From Text/CSV still guesses its own delimiter; making it detect like File › Open (and so honour
 `sep=`) is another part of #1446.
+
+## Axiomorph scientific tensor preview (2026-12-02)
+
+Native tensors use immutable, finite Float64, positive-sized axes (scalar rank zero is supported), rank <=16 and <=8,388,608 elements. Missing NaN/Inf, zero-length axes, complex/structured/object data and implicit integer conversion are intentionally rejected. NPY imports accept C-order endian Float64 only; convert explicitly outside Axiomorph. NPZ uses 1–32 named entries and a cumulative element budget. Eigen decomposition and ellipsis broadcasting are not supported in this candidate. These decisions prioritize exact persistence and bounded allocation over complete NumPy compatibility.
+
+LU checks zero/nonfinite pivots rather than a global scale threshold. A finite result is not an accuracy guarantee. The diagonal example with 1e10 and 1e-10 has condition number 1e20, not condition number one. TENSOR.RCOND exposes the reciprocal 2-norm condition estimate from singular values. A zero/near-zero result is a warning about sensitivity, not a classification of mathematical rank at arbitrary precision. Numerical acceptance requires golden comparisons and reconstruction/residual tests.
+
+Native JSON preserves formulas/handles/links; XLSX and other formats cannot preserve these semantics and fail closed. Export selected tensors as NPY/NPZ or use TENSOR.ARRAY/TENSOR.VALUES for a bounded ordinary numeric snapshot in a separate workbook. Never silently discard the native tensor pool. Explicit temporary contraction payloads are capped; backend scratch, allocator overhead, other workbooks and undo history are not a global process memory cap. Measure peak RSS and cancellation under real workloads before release.

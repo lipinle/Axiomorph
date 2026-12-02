@@ -1,6 +1,7 @@
 //! Dense immutable f64 tensors. Axis indices are zero-based; scalars have shape [].
 //! No spreadsheet, GUI or file-system dependencies.
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable))]
 
 mod contraction;
 mod einsum;

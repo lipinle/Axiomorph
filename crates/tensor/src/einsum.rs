@@ -127,10 +127,10 @@ pub fn einsum_many(expression: &str, operands: &[&Tensor]) -> Result<Tensor> {
     Tensor::from_values(&out_shape, values)
 }
 
-
 #[cfg(test)]
 mod implicit_tests {
-    use super::*;
+    use super::{einsum, einsum_many};
+    use crate::Tensor;
 
     #[test]
     fn implicit_output_matches_explicit_and_sorts_ascii() {

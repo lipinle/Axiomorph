@@ -69,3 +69,15 @@ fn stable_norm_and_shape_checks() {
     assert!(t(&[2], &[1., 2.]).qr().is_err());
     assert!(Tensor::zeros(&[2, 3]).unwrap().determinant().is_err());
 }
+
+
+#[test]
+fn conditioning_is_not_confused_with_exact_singularity() {
+    let a = t(&[2, 2], &[1e10, 0., 0., 1e-10]);
+    let b = t(&[2], &[1e10, 1e-10]);
+    close(&a.solve(&b).unwrap(), &t(&[2], &[1., 1.]));
+    assert!((a.reciprocal_condition_2().unwrap() / 1e-20 - 1.).abs() < 1e-8);
+    let hilbert = Tensor::from_values(&[8, 8], (0..64).map(|i| 1. / (i / 8 + i % 8 + 1) as f64).collect()).unwrap();
+    assert!(hilbert.reciprocal_condition_2().unwrap() < 1e-8);
+    assert_eq!(Tensor::zeros(&[2, 2]).unwrap().reciprocal_condition_2().unwrap(), 0.);
+}

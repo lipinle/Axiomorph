@@ -40,12 +40,12 @@ fn header_fields(mut s: &str) -> Result<(bool, Vec<usize>)> {
                 little = Some(match dtype {
                     "<f8" => true,
                     ">f8" => false,
-                    _ => return Err(invalid()),
+                    _ => return Err(TensorError::Shape("NPY dtype must be little- or big-endian Float64; convert explicitly in NumPy".into())),
                 });
                 s = rest;
             }
             "fortran_order" if order.is_none() => {
-                s = s.strip_prefix("False").ok_or_else(invalid)?;
+                s = s.strip_prefix("False").ok_or_else(|| TensorError::Shape("NPY requires C-order data; Fortran order is unsupported".into()))?;
                 order = Some(());
             }
             "shape" if dims.is_none() => {
@@ -284,7 +284,8 @@ pub fn encode_npz(tensors: &[(&str, &Tensor)]) -> Result<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{central_directory_bounds, decode_npy, decode_npy_limited, decode_npz, encode_npy, encode_npz, header_fields};
+    use crate::{Tensor, TensorError};
 
     #[test]
     fn numpy_round_trip_preserves_bits_and_shape() {
@@ -292,7 +293,10 @@ mod tests {
             let original = Tensor::from_values(&dims, values).unwrap();
             let decoded = decode_npy(&encode_npy(&original).unwrap()).unwrap();
             assert_eq!(decoded.shape(), original.shape());
-            assert_eq!(decoded.values().iter().map(|v| v.to_bits()).collect::<Vec<_>>(), original.values().iter().map(|v| v.to_bits()).collect::<Vec<_>>());
+            assert_eq!(
+                decoded.values().iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+                original.values().iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+            );
         }
     }
 

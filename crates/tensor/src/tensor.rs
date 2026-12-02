@@ -106,7 +106,7 @@ impl Tensor {
         if index.len() != self.rank() {
             return Err(TensorError::Index);
         }
-        self.view().get(IxDyn(index)).copied().ok_or(TensorError::Index)
+        self.view()?.get(IxDyn(index)).copied().ok_or(TensorError::Index)
     }
 
     pub fn reshape(&self, dims: &[usize]) -> Result<Self> {
@@ -124,7 +124,7 @@ impl Tensor {
             return Err(TensorError::Index);
         }
         shape::axes(self.rank(), order)?;
-        let view = self.view().permuted_axes(IxDyn(order));
+        let view = self.view()?.permuted_axes(IxDyn(order));
         Self::from_values(view.shape(), view.iter().copied().collect())
     }
 
@@ -133,7 +133,7 @@ impl Tensor {
         if axis >= self.rank() || start >= end || end > self.shape()[axis] {
             return Err(TensorError::Index);
         }
-        let source = self.view();
+        let source = self.view()?;
         let view = source.slice_axis(Axis(axis), Slice::from(start..end));
         Self::from_values(view.shape(), view.iter().copied().collect())
     }
@@ -143,7 +143,7 @@ impl Tensor {
         if dims == self.shape() {
             return Ok(self.clone());
         }
-        let source = self.view();
+        let source = self.view()?;
         let view = source.broadcast(IxDyn(dims)).ok_or(TensorError::Mismatch)?;
         Self::from_values(dims, view.iter().copied().collect())
     }
@@ -151,8 +151,8 @@ impl Tensor {
     pub fn binary(&self, other: &Self, op: BinaryOp) -> Result<Self> {
         let dims = shape::broadcast_shape(self.shape(), other.shape())?;
         let n = shape::size(&dims)?;
-        let av = self.view();
-        let bv = other.view();
+        let av = self.view()?;
+        let bv = other.view()?;
         let a = av.broadcast(IxDyn(&dims)).ok_or(TensorError::Mismatch)?;
         let b = bv.broadcast(IxDyn(&dims)).ok_or(TensorError::Mismatch)?;
         let zip = Zip::from(a).and(b);
@@ -183,7 +183,7 @@ impl Tensor {
         if axis >= self.rank() {
             return Err(TensorError::Index);
         }
-        Self::checked(self.view().sum_axis(Axis(axis)))
+        Self::checked(self.view()?.sum_axis(Axis(axis)))
     }
 
     pub fn mean(&self) -> Result<f64> {

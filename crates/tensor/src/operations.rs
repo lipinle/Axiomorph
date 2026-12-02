@@ -66,7 +66,7 @@ impl Tensor {
         if axis >= self.rank() || start >= end || end > self.shape()[axis] || step == 0 || step > isize::MAX as usize {
             return Err(TensorError::Index);
         }
-        let source = self.view();
+        let source = self.view()?;
         let view = source.slice_axis(Axis(axis), Slice::new(start as isize, Some(end as isize), step as isize));
         Self::from_values(view.shape(), view.iter().copied().collect())
     }
@@ -76,7 +76,7 @@ impl Tensor {
         if axis >= self.rank() || index >= self.shape()[axis] {
             return Err(TensorError::Index);
         }
-        let source = self.view();
+        let source = self.view()?;
         let view = source.index_axis(Axis(axis), index);
         Self::from_values(view.shape(), view.iter().copied().collect())
     }
@@ -123,7 +123,7 @@ impl Tensor {
             dims[axis] = dims[axis].checked_add(t.shape()[axis]).ok_or(TensorError::Budget)?;
         }
         shape::size(&dims)?;
-        let views: Vec<_> = tensors.iter().map(|t| t.view()).collect();
+        let views: Vec<_> = tensors.iter().map(Self::view).collect::<Result<_>>()?;
         Self::checked(concatenate(Axis(axis), &views).map_err(|_| TensorError::Mismatch)?)
     }
 
@@ -139,7 +139,7 @@ impl Tensor {
         let mut dims = first.shape().to_vec();
         dims.insert(axis, tensors.len());
         shape::size(&dims)?;
-        let views: Vec<_> = tensors.iter().map(|t| t.view()).collect();
+        let views: Vec<_> = tensors.iter().map(Self::view).collect::<Result<_>>()?;
         Self::checked(stack(Axis(axis), &views).map_err(|_| TensorError::Mismatch)?)
     }
 
@@ -149,7 +149,7 @@ impl Tensor {
             return Err(TensorError::Index);
         }
         let n = self.shape()[axis] as f64;
-        let result = self.view().map_axis(Axis(axis), |lane| lane.iter().map(|x| x / n).sum::<f64>());
+        let result = self.view()?.map_axis(Axis(axis), |lane| lane.iter().map(|x| x / n).sum::<f64>());
         Self::checked(result)
     }
 
@@ -164,20 +164,20 @@ impl Tensor {
         if axis >= self.rank() {
             return Err(TensorError::Index);
         }
-        Self::checked(self.view().map_axis(Axis(axis), |lane| lane.iter().copied().fold(f64::INFINITY, f64::min)))
+        Self::checked(self.view()?.map_axis(Axis(axis), |lane| lane.iter().copied().fold(f64::INFINITY, f64::min)))
     }
 
     pub fn max_axis(&self, axis: usize) -> Result<Self> {
         if axis >= self.rank() {
             return Err(TensorError::Index);
         }
-        Self::checked(self.view().map_axis(Axis(axis), |lane| lane.iter().copied().fold(f64::NEG_INFINITY, f64::max)))
+        Self::checked(self.view()?.map_axis(Axis(axis), |lane| lane.iter().copied().fold(f64::NEG_INFINITY, f64::max)))
     }
 
     /// A read-only borrowed view for callers that can operate without copying.
-    pub fn view(&self) -> ndarray::ArrayViewD<'_, f64> {
+    pub fn view(&self) -> Result<ndarray::ArrayViewD<'_, f64>> {
         // TensorBuffer validates rank, dimensions, element count and contiguous row-major layout.
-        ndarray::ArrayViewD::from_shape(ndarray::IxDyn(self.shape()), self.data.values()).expect("validated contiguous TensorBuffer")
+        ndarray::ArrayViewD::from_shape(ndarray::IxDyn(self.shape()), self.data.values()).map_err(|_| TensorError::Mismatch)
     }
 
     /// Read a logical contiguous row-major interval when an array has standard layout.

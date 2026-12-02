@@ -189,7 +189,7 @@ fn to_array(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     if r > gridcraft_core::MAX_ROWS as usize || k > gridcraft_core::MAX_COLS as usize || t.len() > SPILL_LIMIT {
         return Err(CellError::Num);
     }
-    let v = t.view().iter().copied().map(Value::number).collect();
+    let v = t.buffer().values().iter().copied().map(Value::number).collect();
     Ok(Array::new(r, k, v).ok_or(CellError::Value)?.into())
 }
 
@@ -199,7 +199,7 @@ fn values(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     if t.len() > gridcraft_core::MAX_COLS as usize {
         return Err(CellError::Num);
     }
-    Ok(Array::row(t.view().iter().copied().map(Value::number).collect()).into())
+    Ok(Array::row(t.buffer().values().iter().copied().map(Value::number).collect()).into())
 }
 
 fn slice(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
@@ -235,7 +235,7 @@ fn binary(a: &[Arg], c: &mut dyn Ctx, op: BinaryOp) -> R<Value> {
     let x = load(c, at(a, 0)?)?;
     let y = load(c, at(a, 1)?)?;
     charge(c, checked_shape(&x.broadcast_shape(&y).map_err(map_error)?)? as u64)?;
-    if matches!(op, BinaryOp::Divide) && y.view().iter().any(|&x| x == 0.) {
+    if matches!(op, BinaryOp::Divide) && y.buffer().values().iter().any(|&x| x == 0.) {
         return Err(CellError::Div0);
     }
     encode(&x.binary(&y, op).map_err(map_error)?, c)
@@ -295,7 +295,19 @@ fn einsum(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     if expr.len() > 256 || !expr.is_ascii() {
         return Err(CellError::Value);
     }
-    let compact: String = expr.chars().filter(|x| !x.is_ascii_whitespace()).collect();
+    let mut compact: String = expr.chars().filter(|x| !x.is_ascii_whitespace()).collect();
+    if !compact.contains("->") {
+        let mut counts = [0_usize; 128];
+        for k in compact.bytes().filter(|&k| k != b',') {
+            if !k.is_ascii_alphabetic() {
+                return Err(CellError::Value);
+            }
+            counts[usize::from(k)] += 1;
+        }
+        let output: String = (b'A'..=b'Z').chain(b'a'..=b'z').filter(|&k| counts[usize::from(k)] == 1).map(char::from).collect();
+        compact.push_str("->");
+        compact.push_str(&output);
+    }
     let (input, out) = compact.split_once("->").ok_or(CellError::Value)?;
     let terms: Vec<_> = input.split(',').collect();
     if terms.len() != operands.len() {
@@ -329,6 +341,11 @@ fn einsum(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     let refs: Vec<_> = operands.iter().collect();
     encode(&einsum_many(expr, &refs).map_err(map_error)?, c)
 }
+fn rcond(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
+    charge(c, HEAVY_WORK)?;
+    Ok(Value::number(load(c, at(a, 0)?)?.reciprocal_condition_2().map_err(map_error)?))
+}
+
 fn inv(a: &[Arg], c: &mut dyn Ctx) -> R<Value> {
     charge(c, HEAVY_WORK)?;
     encode(&load(c, at(a, 0)?)?.inverse().map_err(map_error)?, c)
@@ -365,9 +382,10 @@ pub(crate) fn specs() -> Vec<FnSpec> {
         f!("TENSOR.SUM", 1, 2, MathTrig, A, "TENSOR.SUM(tensor, [axis])", "Sum all values or reduce one axis.", sum),
         f!("TENSOR.MEAN", 1, 2, MathTrig, A, "TENSOR.MEAN(tensor, [axis])", "Mean of all values or one axis.", mean),
         f!("TENSOR.MATMUL", 2, 2, MathTrig, A, "TENSOR.MATMUL(a,b)", "Matrix product.", matmul),
-        f!("TENSOR.EINSUM", 2, 5, MathTrig, A, "TENSOR.EINSUM(expression, a, [b, c, d])", "Explicit Einstein summation.", einsum),
+        f!("TENSOR.EINSUM", 2, 5, MathTrig, A, "TENSOR.EINSUM(expression, a, [b, c, d])", "Einstein summation with explicit or implicit output.", einsum),
         f!("TENSOR.INVERSE", 1, 1, MathTrig, A, "TENSOR.INVERSE(matrix)", "Matrix inverse.", inv),
         f!("TENSOR.DET", 1, 1, MathTrig, A, "TENSOR.DET(matrix)", "Matrix determinant.", det),
+        f!("TENSOR.RCOND", 1, 1, MathTrig, A, "TENSOR.RCOND(matrix)", "Reciprocal spectral condition number; near zero indicates sensitivity.", rcond),
         f!("TENSOR.SOLVE", 2, 2, MathTrig, A, "TENSOR.SOLVE(matrix, rhs)", "Solve a linear system.", solve),
     ]
 }

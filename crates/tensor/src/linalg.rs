@@ -83,7 +83,7 @@ impl Tensor {
 
     /// Scaled norm accumulation prevents premature overflow of squared terms.
     pub fn frobenius_norm(&self) -> Result<f64> {
-        let n = self.view().iter().fold(0_f64, |a, &b| a.hypot(b));
+        let n = self.data.values().iter().fold(0_f64, |a, &b| a.hypot(b));
         if n.is_finite() { Ok(n) } else { Err(TensorError::NonFinite) }
     }
 
@@ -93,8 +93,9 @@ impl Tensor {
         if d.is_finite() { Ok(d) } else { Err(TensorError::NonFinite) }
     }
 
-    /// Solve AX=B, with vector or matrix B. Reject tiny LU pivots relative to input scale.
-    /// This is a conservative pivot heuristic, not a rigorous condition-number test.
+    /// Solve AX=B with partial-pivot LU. A zero pivot is singular; a nonfinite
+    /// factor/result is an error. Use reciprocal_condition_2 for conditioning.
+    /// A finite solution does not guarantee forward accuracy.
     pub fn solve(&self, rhs: &Tensor) -> Result<Self> {
         let n = square(self)?;
         let cols = match rhs.shape() {
@@ -110,8 +111,10 @@ impl Tensor {
         let b = Mat::from_fn(n, cols, |i, j| rv[i * cols + j]);
         let lu = PartialPivLu::new(a.as_ref());
         let u = lu.U();
-        let scale = self.view().iter().fold(0_f64, |s, &x| s.max(x.abs()));
-        if scale == 0. || (0..n).any(|i| !u[(i, i)].is_finite() || u[(i, i)].abs() / scale <= f64::EPSILON * n as f64) {
+        if (0..n).any(|i| !u[(i, i)].is_finite()) {
+            return Err(TensorError::NonFinite);
+        }
+        if (0..n).any(|i| u[(i, i)] == 0.) {
             return Err(TensorError::Singular);
         }
         let x = lu.solve(b.as_ref());
@@ -140,6 +143,18 @@ impl Tensor {
         Ok(SvdFactors { u: tensor(svd.U())?, s: Self::from_values(&[n], values)?, v: tensor(svd.V())? })
     }
 
+    /// Reciprocal spectral condition number (smallest / largest singular value).
+    /// Zero means singular or below Float64 resolution. Values close to zero
+    /// indicate sensitivity, even when LU returns a finite solution.
+    pub fn reciprocal_condition_2(&self) -> Result<f64> {
+        let s = self.svd()?.s;
+        let max = s.max();
+        if max == 0. {
+            return Ok(0.);
+        }
+        Ok((s.min() / max).clamp(0., 1.))
+    }
+
     /// Numerical matrix rank using an explicit relative singular-value tolerance.
     pub fn matrix_rank(&self, rtol: f64) -> Result<usize> {
         if !rtol.is_finite() || !(0. ..=1.).contains(&rtol) {
@@ -150,6 +165,6 @@ impl Tensor {
         if max == 0. {
             return Ok(0);
         }
-        Ok(s.view().iter().filter(|&&x| x / max > rtol).count())
+        Ok(s.data.values().iter().filter(|&&x| x / max > rtol).count())
     }
 }
