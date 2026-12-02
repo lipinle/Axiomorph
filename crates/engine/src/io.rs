@@ -322,8 +322,11 @@ fn read_plain(name: &str, bytes: &[u8], csv_as_text: bool) -> Result<(Workbook, 
     match kind {
         Some(FileKind::Json) => {
             let mut wb: Workbook = craft_gridcraft_format::read(bytes).map_err(|e| EngineError::Other(e.to_string()))?;
-            if !valid_tensor_link_metadata(&wb) || (wb.sheets.is_empty() && !wb.tensor_links.is_empty()) {
+            if !valid_tensor_link_metadata(&wb) {
                 return Err(EngineError::Other("Invalid native tensor link metadata; workbook was not opened".into()));
+            }
+            if wb.sheets.is_empty() && (!wb.tensors.is_empty() || !wb.tensor_links.is_empty()) {
+                return Err(EngineError::Other("Native tensor workbook has no worksheets; refusing to discard data".into()));
             }
             wb.styles.rebuild_index();
             if wb.sheets.is_empty() {
@@ -523,6 +526,9 @@ fn valid_tensor_link_metadata(wb: &Workbook) -> bool {
 
 /// Encodes a workbook as `kind`, whatever `path`'s extension says.
 pub fn save_bytes_as(wb: &Workbook, path: &str, kind: FileKind) -> Result<Vec<u8>> {
+    if wb.sheets.is_empty() && (!wb.tensors.is_empty() || !wb.tensor_links.is_empty()) {
+        return Err(EngineError::Other("Native tensor workbook has no worksheets; workbook was not saved".into()));
+    }
     if !valid_tensor_link_metadata(wb) {
         return Err(EngineError::Other("Invalid native tensor link metadata; workbook was not saved".into()));
     }

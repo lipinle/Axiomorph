@@ -3,7 +3,7 @@
 use gridcraft_core::{CellError, MAX_TENSOR_ELEMENTS, MAX_TENSOR_RANK, TENSOR_REFERENCE_PREFIX, TensorBuffer};
 use serde::{
     Deserialize, Deserializer, Serialize, Serializer,
-    de::{self, MapAccess, SeqAccess, Visitor},
+    de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor},
     ser::{SerializeMap, SerializeSeq, SerializeStruct},
 };
 use std::{
@@ -181,9 +181,12 @@ impl Serialize for TensorStore {
     }
 }
 struct BoundedValues(Vec<f64>);
-impl<'de> Deserialize<'de> for BoundedValues {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        struct V;
+struct ValuesSeed(usize);
+impl<'de> DeserializeSeed<'de> for ValuesSeed {
+    type Value = BoundedValues;
+
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Self::Value, D::Error> {
+        struct V(usize);
         impl<'de> Visitor<'de> for V {
             type Value = BoundedValues;
             fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -192,19 +195,22 @@ impl<'de> Deserialize<'de> for BoundedValues {
             fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
                 let mut values = Vec::new();
                 while let Some(bits) = seq.next_element::<u64>()? {
-                    if values.len() >= MAX_TENSOR_ELEMENTS {
+                    if values.len() >= self.0 {
                         return Err(de::Error::custom("tensor element limit"));
                     }
                     let value = f64::from_bits(bits);
                     if !value.is_finite() {
                         return Err(de::Error::custom("nonfinite tensor"));
                     }
+                    if values.len() == values.capacity() {
+                        values.try_reserve(1).map_err(de::Error::custom)?;
+                    }
                     values.push(value);
                 }
                 Ok(BoundedValues(values))
             }
         }
-        d.deserialize_seq(V)
+        d.deserialize_seq(V(self.0.min(MAX_TENSOR_ELEMENTS)))
     }
 }
 struct BoundedShape(Vec<usize>);
@@ -232,10 +238,80 @@ impl<'de> Deserialize<'de> for BoundedShape {
     }
 }
 
-#[derive(Deserialize)]
 struct Wire {
     shape: BoundedShape,
     bits: BoundedValues,
+}
+
+// Apply the remaining workbook budget while decoding, not after allocating a
+// complete additional tensor. JSON field order is not significant.
+struct WireSeed(usize);
+impl<'de> DeserializeSeed<'de> for WireSeed {
+    type Value = Wire;
+
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Wire, D::Error> {
+        struct V(usize);
+        impl<'de> Visitor<'de> for V {
+            type Value = Wire;
+
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("tensor shape and bounded exact-bit payload")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Wire, A::Error> {
+                let mut shape: Option<BoundedShape> = None;
+                let mut bits: Option<BoundedValues> = None;
+                while let Some(key) = map.next_key::<String>()? {
+                    match key.as_str() {
+                        "shape" => {
+                            if shape.is_some() {
+                                return Err(de::Error::duplicate_field("shape"));
+                            }
+                            let parsed: BoundedShape = map.next_value()?;
+                            let count = TensorBuffer::element_count(&parsed.0).map_err(de::Error::custom)?;
+                            if count > self.0 || bits.as_ref().is_some_and(|b| b.0.len() != count) {
+                                return Err(de::Error::custom("tensor shape or remaining pool budget"));
+                            }
+                            shape = Some(parsed);
+                        }
+                        "bits" => {
+                            if bits.is_some() {
+                                return Err(de::Error::duplicate_field("bits"));
+                            }
+                            let limit = match &shape {
+                                Some(shape) => TensorBuffer::element_count(&shape.0).map_err(de::Error::custom)?.min(self.0),
+                                None => self.0,
+                            };
+                            bits = Some(map.next_value_seed(ValuesSeed(limit))?);
+                        }
+                        _ => {
+                            let _: de::IgnoredAny = map.next_value()?;
+                        }
+                    }
+                }
+                let shape = shape.ok_or_else(|| de::Error::missing_field("shape"))?;
+                let bits = bits.ok_or_else(|| de::Error::missing_field("bits"))?;
+                if TensorBuffer::element_count(&shape.0).map_err(de::Error::custom)? != bits.0.len() {
+                    return Err(de::Error::custom("tensor shape does not match payload"));
+                }
+                Ok(Wire { shape, bits })
+            }
+
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Wire, A::Error> {
+                let shape: BoundedShape = seq.next_element()?.ok_or_else(|| de::Error::invalid_length(0, &self))?;
+                let count = TensorBuffer::element_count(&shape.0).map_err(de::Error::custom)?;
+                if count > self.0 {
+                    return Err(de::Error::custom("remaining tensor pool budget"));
+                }
+                let bits = seq.next_element_seed(ValuesSeed(count))?.ok_or_else(|| de::Error::invalid_length(1, &self))?;
+                if bits.0.len() != count {
+                    return Err(de::Error::custom("tensor shape does not match payload"));
+                }
+                Ok(Wire { shape, bits })
+            }
+        }
+        d.deserialize_struct("Wire", &["shape", "bits"], V(self.0.min(MAX_TENSOR_ELEMENTS)))
+    }
 }
 impl<'de> Deserialize<'de> for TensorStore {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
@@ -247,6 +323,7 @@ impl<'de> Deserialize<'de> for TensorStore {
             }
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
                 let store = TensorStore::default();
+                let mut remaining = MAX_STORE_ELEMENTS;
                 while let Some(key) = map.next_key::<String>()? {
                     let valid_key = key.strip_prefix(TENSOR_REFERENCE_PREFIX).is_some_and(|digest| {
                         digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
@@ -254,8 +331,9 @@ impl<'de> Deserialize<'de> for TensorStore {
                     if !valid_key || store.len() >= MAX_STORE_OBJECTS || store.get(&key).is_some() {
                         return Err(de::Error::custom("invalid, duplicate or excessive tensor entries"));
                     }
-                    let wire: Wire = map.next_value()?;
+                    let wire = map.next_value_seed(WireSeed(remaining))?;
                     let value = TensorBuffer::new(wire.shape.0, wire.bits.0).map_err(de::Error::custom)?;
+                    remaining = remaining.checked_sub(value.len()).ok_or_else(|| de::Error::custom("tensor pool budget"))?;
                     let actual = store.insert(Arc::new(value)).map_err(de::Error::custom)?;
                     if actual != key {
                         return Err(de::Error::custom("tensor content hash mismatch"));
@@ -339,6 +417,27 @@ mod tests {
         dest.import_referenced(&source, &a).unwrap();
         assert_eq!(dest.len(), MAX_STORE_OBJECTS);
         assert!(Arc::ptr_eq(&dest.get(&a).unwrap(), &source.get(&a).unwrap()));
+    }
+
+    #[test]
+    fn wire_enforces_remaining_budget_in_both_field_orders() {
+        for raw in [
+            r#"{"shape":[3],"bits":[0,0,0]}"#,
+            r#"{"bits":[0,0,0],"shape":[3]}"#,
+            r#"{"shape":[2],"bits":[0,0,0]}"#,
+            r#"{"bits":[0],"shape":[2]}"#,
+            r#"{"shape":[1],"shape":[1],"bits":[0]}"#,
+            r#"{"shape":[1],"bits":[0],"bits":[0]}"#,
+        ] {
+            assert!(WireSeed(2).deserialize(&mut serde_json::Deserializer::from_str(raw)).is_err(), "{raw}");
+        }
+        for raw in [r#"{"shape":[2],"bits":[0,9223372036854775808]}"#, r#"{"bits":[0,9223372036854775808],"shape":[2]}"#] {
+            let wire = WireSeed(2).deserialize(&mut serde_json::Deserializer::from_str(raw)).unwrap();
+            assert_eq!(wire.shape.0, vec![2]);
+            assert_eq!(wire.bits.0[0].to_bits(), 0);
+            assert_eq!(wire.bits.0[1].to_bits(), (-0_f64).to_bits());
+        }
+        assert!(WireSeed(0).deserialize(&mut serde_json::Deserializer::from_str(r#"{"shape":[],"bits":[0]}"#)).is_err());
     }
 
     #[test]

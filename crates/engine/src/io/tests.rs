@@ -1122,3 +1122,52 @@ fn json_without_sheets_keeps_its_text_defaults() -> std::result::Result<(), Box<
     assert_eq!(wb.macros, saved.macros);
     Ok(())
 }
+
+// Exercise actual native file I/O, including bit-exact signed zero and failure
+// before a pre-existing destination can be overwritten.
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn native_tensor_file_roundtrip_and_failed_save_preservation() {
+    use gridcraft_core::{TensorBuffer, Value};
+    use std::sync::Arc;
+
+    let mut wb = Workbook::new();
+    let values = vec![0., -0., f64::MIN_POSITIVE, f64::from_bits(1), f64::MAX, -1.25];
+    let tensor = Arc::new(TensorBuffer::new(vec![2, 3], values.clone()).unwrap());
+    let key = wb.tensors.insert(tensor).unwrap();
+    let at = CellRef::parse("A1").unwrap();
+    wb.sheet_mut(0).unwrap().set_value(at, Value::from(key.clone()));
+
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join("tensor.json");
+    let path = dest.to_str().unwrap();
+    let encoded = save_file_bytes(&wb, path).unwrap();
+    write_file(path, &encoded).unwrap();
+    let original = read_file(path).unwrap();
+    let (opened, _) = open_bytes(path, &original).unwrap();
+    assert_eq!(opened.sheet(0).unwrap().value(at).as_text(), Some(key.as_str()));
+    let data = opened.tensors.get(&key).unwrap();
+    assert_eq!(data.shape(), &[2, 3]);
+    assert!(data.values().iter().zip(&values).all(|(a, b)| a.to_bits() == b.to_bits()));
+    assert!(save_bytes(&opened, "tensor.xlsx").is_err());
+
+    let tmp = dir.path().join("tensor.json.sctmp");
+    std::fs::write(&tmp, b"occupied").unwrap();
+    assert!(write_file(path, b"replacement").is_err());
+    assert_eq!(read_file(path).unwrap(), original);
+    assert_eq!(std::fs::read(tmp).unwrap(), b"occupied");
+}
+
+#[test]
+fn native_tensor_workbook_without_sheets_is_refused() {
+    use gridcraft_core::TensorBuffer;
+    use std::sync::Arc;
+
+    let mut wb = Workbook::new();
+    wb.tensors.insert(Arc::new(TensorBuffer::new(vec![1], vec![1.]).unwrap())).unwrap();
+    wb.sheets.clear();
+    assert!(save_bytes(&wb, "tensor.json").is_err());
+    // Construct the invalid native document without the save guard.
+    let raw = crate::macros::json_bytes(&wb).unwrap();
+    assert!(open_bytes("tensor.json", &raw).is_err());
+}
