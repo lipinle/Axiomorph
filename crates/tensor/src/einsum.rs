@@ -1,4 +1,4 @@
-//! Bounded explicit Einstein summation for one to four inputs.
+//! Bounded Einstein summation for one to four inputs.
 //! Optimized two-input contractions use faer. Other expressions use a fixed-order
 //! reference kernel with independent output elements distributed by Rayon.
 use crate::{Result, Tensor, TensorError, shape};
@@ -27,15 +27,28 @@ pub fn einsum(expression: &str, a: &Tensor, b: &Tensor) -> Result<Tensor> {
     einsum_many(expression, &[a, b])
 }
 
-/// Supports explicit output, repeated labels within operands, retained shared labels,
+/// Supports explicit and implicit output, repeated labels within operands, retained shared labels,
 /// scalar terms and single-input reductions. Equal labels require equal dimensions.
-/// Ellipsis, implicit output, and broadcasting unequal labeled axes are not supported.
+/// Implicit output follows NumPy's ASCII-sorted singly-occurring labels.
+/// Ellipsis and broadcasting unequal labeled axes are not supported.
 pub fn einsum_many(expression: &str, operands: &[&Tensor]) -> Result<Tensor> {
-    let invalid = || TensorError::Einsum("expected explicit ASCII labels and output".into());
+    let invalid = || TensorError::Einsum("expected ASCII labels and optional explicit output".into());
     if expression.len() > 256 || operands.is_empty() || operands.len() > MAX_OPERANDS {
         return Err(invalid());
     }
-    let expr: String = expression.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+    let mut expr: String = expression.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+    if !expr.contains("->") {
+        let mut counts = [0_usize; 128];
+        for c in expr.bytes().filter(|&c| c != b',') {
+            if label(c).is_none() {
+                return Err(invalid());
+            }
+            counts[usize::from(c)] += 1;
+        }
+        let output: String = (b'A'..=b'Z').chain(b'a'..=b'z').filter(|&c| counts[usize::from(c)] == 1).map(char::from).collect();
+        expr.push_str("->");
+        expr.push_str(&output);
+    }
     let (input, output) = expr.split_once("->").ok_or_else(invalid)?;
     let terms: Vec<_> = input.split(',').collect();
     if terms.len() != operands.len() {
@@ -112,4 +125,20 @@ pub fn einsum_many(expression: &str, operands: &[&Tensor]) -> Result<Tensor> {
     };
     let values: Vec<f64> = if n >= 1024 { (0..n).into_par_iter().map(compute).collect() } else { (0..n).map(compute).collect() };
     Tensor::from_values(&out_shape, values)
+}
+
+
+#[cfg(test)]
+mod implicit_tests {
+    use super::*;
+
+    #[test]
+    fn implicit_output_matches_explicit_and_sorts_ascii() {
+        let a = Tensor::from_values(&[2, 3], vec![1., 2., 3., 4., 5., 6.]).unwrap();
+        let b = Tensor::from_values(&[3, 2], vec![1., 2., 3., 4., 5., 6.]).unwrap();
+        assert_eq!(einsum("ij,jk", &a, &b).unwrap().values(), einsum("ij,jk->ik", &a, &b).unwrap().values());
+        assert_eq!(einsum_many("zA", &[&a]).unwrap().shape(), &[3, 2]);
+        assert_eq!(einsum_many("ii", &[&Tensor::identity(3).unwrap()]).unwrap().values(), vec![3.]);
+        assert!(einsum_many("...i", &[&a]).is_err());
+    }
 }
