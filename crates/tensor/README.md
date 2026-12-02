@@ -42,3 +42,7 @@ See root ROADMAP.md for actual CI checkpoint and docs/decisions.md for deliberat
 ### Follow-up numerical functions (development candidate)
 
 Worksheet additions: TENSOR.ABS, SQUARE, EXP, LN, SIN, COS, TAN, NEGATE, FLOOR, CEIL, ROUND; MIN/MAX with optional one-based axis; IDENTITY, DIAGONAL, TRACE and FLATTEN; CHOLESKY (lower factor, exactly symmetric positive-definite real matrices only); PINV(matrix, rtol) (truncated thin SVD, explicit relative cutoff in [0,1]). All use the existing finite Float64 CPU engine and workbook limits. Pseudoinverse reconstruction is bounded by the factorization work limit and charged separately at worksheet level. No additional dependency. Eigen, general calculus, sparse and complex tensors remain deferred. These additions passed targeted validation (Actions run 46898191522). They are not present in the earlier b86f962 AppImage.
+
+## Foundation maintenance
+
+Feature freeze: additions are now deferred to downstream forks. Preserve the documented finite Float64 and shape semantics. See [foundation contract](../../docs/foundation-contract.md) for extension boundaries and the root roadmap for pending validation.

@@ -10,6 +10,10 @@ Axiomorph combines a familiar spreadsheet interface with an immutable CPU tensor
 
 > **Status: 0.20.0 development preview, Linux x86_64 first.** The earlier candidate passed all 20 validation shards cumulatively. The 19 additional tensor functions passed their five targeted checks on [3ba66c5](https://github.com/lipinle/Axiomorph/actions/runs/46898191522). The available AppImage predates those additions. No official Alpha or Stable release has been published. The reviewed development source is now synchronized with `main`; further work continues on the development branch.
 
+## Project direction
+
+Feature freeze: the existing scientific spreadsheet is the foundation for downstream forks. Future core work prioritizes correctness, reliability, performance, security and documented extension boundaries rather than new mathematical features.
+
 ## Features
 
 | Area | What you can do |

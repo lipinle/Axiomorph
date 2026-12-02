@@ -94,3 +94,7 @@ The preceding Craft standards are retained upstream engineering references, not 
 - Run Axiomorph Batch Validation once after a substantial batch using the selected development branch and explicit check selection. Retry only affected shards; documentation-only commits do not request validation. Collect all actionable failures before preparing a consolidated fix batch.
 - Every full Batch Validation run MUST include `cargo fmt --all -- --check` and `cargo clippy --locked --all-targets -- -D warnings` in addition to build and regression tests. These checks are mandatory, not optional release-only gates; collect their failures in the same batch. Defer nonessential cosmetic refactors to the consolidated fix batch. Never call unchecked code verified.
 - Do not merge or distribute unverified builds. Avoid upstream release workflows and unnecessary platform jobs during Linux-first development.
+
+## Feature freeze (maintainer direction)
+
+Use `hardening/feature-freeze` for stability work based on the integrated main checkpoint. Preserve existing formulas, file formats, dependency versions and public API behavior unless a documented correctness/security fix requires a change. Keep unknown GC roots fail-closed. No new mathematical features, upstream PR merges, releases, or Actions dispatch until the maintainer authorizes the consolidated validation. Maintain a clear record of unvalidated changes.

@@ -1,6 +1,6 @@
 //! Workbook-owned, content-addressed tensor pool with explicit reachability-based reclamation.
 //! Cloning a workbook clones the index but shares immutable payloads. No global registry.
-use gridcraft_core::{CellError, MAX_TENSOR_ELEMENTS, TENSOR_REFERENCE_PREFIX, TensorBuffer};
+use gridcraft_core::{CellError, MAX_TENSOR_ELEMENTS, MAX_TENSOR_RANK, TENSOR_REFERENCE_PREFIX, TensorBuffer};
 use serde::{
     Deserialize, Deserializer, Serialize, Serializer,
     de::{self, MapAccess, SeqAccess, Visitor},
@@ -48,8 +48,29 @@ impl TensorStore {
             return Ok(());
         }
         let keys = crate::tensor_gc::referenced_keys(source, content).ok_or(CellError::Num)?;
-        for key in keys {
-            self.insert(source.get(&key).ok_or(CellError::Ref)?)?;
+        let incoming = keys
+            .into_iter()
+            .map(|key| {
+                let data = source.get(&key).ok_or(CellError::Ref)?;
+                Ok((key, data))
+            })
+            .collect::<Result<Vec<_>, CellError>>()?;
+        // Preflight the complete import under the destination lock. Never leave a
+        // partial set of new entries if a later tensor exceeds the pool budget.
+        let mut entries = self.lock();
+        let mut count = entries.len();
+        let mut total: usize = entries.values().map(|data| data.len()).sum();
+        for (key, data) in &incoming {
+            if !entries.contains_key(key) {
+                count = count.checked_add(1).ok_or(CellError::Num)?;
+                total = total.checked_add(data.len()).ok_or(CellError::Num)?;
+            }
+        }
+        if count > MAX_STORE_OBJECTS || total > MAX_STORE_ELEMENTS {
+            return Err(CellError::Num);
+        }
+        for (key, data) in incoming {
+            entries.entry(key).or_insert(data);
         }
         Ok(())
     }
@@ -186,9 +207,34 @@ impl<'de> Deserialize<'de> for BoundedValues {
         d.deserialize_seq(V)
     }
 }
+struct BoundedShape(Vec<usize>);
+impl<'de> Deserialize<'de> for BoundedShape {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = BoundedShape;
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("bounded nonempty-axis tensor shape")
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+                let mut shape = Vec::new();
+                while let Some(axis) = seq.next_element::<usize>()? {
+                    if shape.len() >= MAX_TENSOR_RANK || axis == 0 {
+                        return Err(de::Error::custom("invalid tensor axis or rank"));
+                    }
+                    shape.push(axis);
+                }
+                TensorBuffer::element_count(&shape).map_err(de::Error::custom)?;
+                Ok(BoundedShape(shape))
+            }
+        }
+        d.deserialize_seq(V)
+    }
+}
+
 #[derive(Deserialize)]
 struct Wire {
-    shape: Vec<usize>,
+    shape: BoundedShape,
     bits: BoundedValues,
 }
 impl<'de> Deserialize<'de> for TensorStore {
@@ -202,11 +248,14 @@ impl<'de> Deserialize<'de> for TensorStore {
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
                 let store = TensorStore::default();
                 while let Some(key) = map.next_key::<String>()? {
-                    if store.len() >= MAX_STORE_OBJECTS || store.get(&key).is_some() {
-                        return Err(de::Error::custom("duplicate or excessive tensor entries"));
+                    let valid_key = key.strip_prefix(TENSOR_REFERENCE_PREFIX).is_some_and(|digest| {
+                        digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                    });
+                    if !valid_key || store.len() >= MAX_STORE_OBJECTS || store.get(&key).is_some() {
+                        return Err(de::Error::custom("invalid, duplicate or excessive tensor entries"));
                     }
                     let wire: Wire = map.next_value()?;
-                    let value = TensorBuffer::new(wire.shape, wire.bits.0).map_err(de::Error::custom)?;
+                    let value = TensorBuffer::new(wire.shape.0, wire.bits.0).map_err(de::Error::custom)?;
                     let actual = store.insert(Arc::new(value)).map_err(de::Error::custom)?;
                     if actual != key {
                         return Err(de::Error::custom("tensor content hash mismatch"));
@@ -270,6 +319,35 @@ mod tests {
         let reopened: TensorStore = serde_json::from_slice(&serde_json::to_vec(&store).unwrap()).unwrap();
         assert_eq!(reopened, store);
         assert_eq!(store.retain_reachable(&BTreeSet::from([live])).unwrap(), 0);
+    }
+
+    #[test]
+    fn referenced_import_is_atomic_at_object_budget() {
+        let source = TensorStore::default();
+        let dest = TensorStore::default();
+        for i in 0..MAX_STORE_OBJECTS - 1 {
+            dest.insert(Arc::new(TensorBuffer::new(vec![1], vec![i as f64]).unwrap())).unwrap();
+        }
+        let a = source.insert(Arc::new(TensorBuffer::new(vec![1], vec![-1.]).unwrap())).unwrap();
+        let b = source.insert(Arc::new(TensorBuffer::new(vec![1], vec![-2.]).unwrap())).unwrap();
+        let before = dest.clone();
+        assert_eq!(dest.import_referenced(&source, &[&a, &b]), Err(CellError::Num));
+        assert_eq!(dest, before);
+        assert!(dest.get(&a).is_none());
+        assert!(dest.get(&b).is_none());
+        dest.import_referenced(&source, &a).unwrap();
+        dest.import_referenced(&source, &a).unwrap();
+        assert_eq!(dest.len(), MAX_STORE_OBJECTS);
+        assert!(Arc::ptr_eq(&dest.get(&a).unwrap(), &source.get(&a).unwrap()));
+    }
+
+    #[test]
+    fn wire_rejects_invalid_rank_and_zero_axis() {
+        let data = TensorBuffer::new(vec![1], vec![1.]).unwrap();
+        for shape in [vec![1; MAX_TENSOR_RANK + 1], vec![0], vec![MAX_TENSOR_ELEMENTS, 2]] {
+            let wire = serde_json::json!({ (data.content_key()): { "shape": shape, "bits": [1_f64.to_bits()] } });
+            assert!(serde_json::from_value::<TensorStore>(wire).is_err());
+        }
     }
 
     #[test]

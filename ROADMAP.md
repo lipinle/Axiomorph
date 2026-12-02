@@ -38,3 +38,11 @@ Keep Linux-first development on the separate branch. Do not merge external PRs, 
 ## Main integration checkpoint
 
 The maintainer authorized merging the reviewed development source and updated documentation into main. The 19-function extension passed targeted validation at 3ba66c5; subsequent development edits were documentation only. The merge preserves both branch histories and uses the newer development versions of the overlapping documentation and batch workflow. No fresh full-matrix run, new AppImage, Alpha publication, or tag is implied. Continue future implementation on a separate development branch.
+
+## Feature freeze and foundation hardening
+
+Maintainer direction: stop adding mathematical features. Prioritize a reliable, reusable foundation for downstream forks; maintain correctness, performance and security. Work on `hardening/feature-freeze` from the integrated main checkpoint. Do not trigger Actions before the planned consolidated validation or merge without review.
+
+First hardening batch (source only): synchronize the explicit GC function allowlist with the existing 49 registered tensor functions; preserve fail-closed handling of unknown formulas. Add repeated in-process weak-reference reclamation regression. Make multi-reference imports atomic on pool budget failure, bound deserialized rank and reject invalid digest keys before decoding payloads. Add regressions for these cases. All changes remain unvalidated until batch checks; no new feature or dependency.
+
+Remaining acceptance: native save/reopen and failed-write preservation; background cancellation and repeated same-process allocation; review numerical accuracy and resource limits; dependency and parser audits; stable extension contract and developer guidance. Do not claim production stability before acceptance.

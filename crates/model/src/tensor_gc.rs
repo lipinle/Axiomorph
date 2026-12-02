@@ -136,6 +136,30 @@ fn traceable(expr: &Expr, remaining: &mut usize) -> bool {
                     | "TENSOR.INVERSE"
                     | "TENSOR.DET"
                     | "TENSOR.SOLVE"
+                    | "TENSOR.ABS"
+                    | "TENSOR.SQUARE"
+                    | "TENSOR.EXP"
+                    | "TENSOR.LN"
+                    | "TENSOR.SIN"
+                    | "TENSOR.COS"
+                    | "TENSOR.TAN"
+                    | "TENSOR.NEGATE"
+                    | "TENSOR.FLOOR"
+                    | "TENSOR.CEIL"
+                    | "TENSOR.ROUND"
+                    | "TENSOR.MIN"
+                    | "TENSOR.MAX"
+                    | "TENSOR.IDENTITY"
+                    | "TENSOR.DIAGONAL"
+                    | "TENSOR.TRACE"
+                    | "TENSOR.FLATTEN"
+                    | "TENSOR.CHOLESKY"
+                    | "TENSOR.PINV"
+                    | "TENSOR.QR"
+                    | "TENSOR.SVD"
+                    | "TENSOR.MATRIXRANK"
+                    | "TENSOR.NORM"
+                    | "TENSOR.RCOND"
             ),
             _ => false,
         };
@@ -276,6 +300,47 @@ mod tests {
         assert!(wb.tensor_gc_roots(&[]).is_none());
         wb.names.clear();
         assert_eq!(wb.tensor_gc_roots(&[]).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn extended_numeric_formulas_allow_sweep_without_losing_live_payloads() {
+        let mut wb = Workbook::new();
+        let live = add(&wb, 7.);
+        let formulas = [
+            "=TENSOR.QR(A1,\"Q\")",
+            "=TENSOR.SVD(A1,\"S\")",
+            "=TENSOR.MATRIXRANK(A1,0.001)",
+            "=TENSOR.NORM(A1)",
+            "=TENSOR.RCOND(A1)",
+            "=TENSOR.CHOLESKY(A1)",
+            "=TENSOR.PINV(A1,0.001)",
+            "=TENSOR.TRACE(A1)",
+            "=TENSOR.ABS(A1)",
+            "=TENSOR.MIN(A1,1)",
+            "=TENSOR.FLATTEN(A1)",
+        ];
+        let sh = wb.sheet_mut(0).unwrap();
+        sh.cells.set(CellRef::new(0, 0), Cell::value(Value::from(live.clone())));
+        for (i, formula) in formulas.iter().enumerate() {
+            sh.cells.set(CellRef::new(i as u32 + 1, 0), Cell::formula(Formula::new(formula)));
+        }
+        // Repeat in one workbook, with no restart or allocator/RSS assumptions.
+        for i in 0..64 {
+            let data = Arc::new(TensorBuffer::new(vec![2], vec![f64::from(i + 100); 2]).unwrap());
+            let weak = Arc::downgrade(&data);
+            let dead = wb.tensors.insert(data).unwrap();
+            let roots = wb.tensor_gc_roots(&[]).unwrap();
+            assert_eq!(roots, BTreeSet::from([live.clone()]));
+            assert_eq!(wb.tensors.retain_reachable(&roots).unwrap(), 1);
+            assert!(wb.tensors.get(&dead).is_none());
+            assert!(weak.upgrade().is_none());
+            assert!(wb.tensors.get(&live).is_some());
+            assert_eq!(wb.tensors.len(), 1);
+        }
+        // A future/unknown function is not automatically trusted.
+        wb.sheet_mut(0).unwrap().cells.set(CellRef::new(30, 0), Cell::formula(Formula::new("=TENSOR.FUTURE(A1)")));
+        let _ = add(&wb, 999.);
+        assert!(wb.tensor_gc_roots(&[]).is_none());
     }
 
     #[test]
