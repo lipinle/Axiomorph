@@ -99,7 +99,10 @@ fn record_matches(d: &DocState, r: &TensorLinkRecord) -> bool {
     let mut names = d.wb.names.iter().filter(|n| n.name.eq_ignore_ascii_case(&r.alias));
     let name_matches = names.next().is_some_and(|n| n.scope.is_none() && n.formula == r.name_formula);
     let name_ok = name_matches && names.next().is_none() && d.wb.table(&r.alias).is_none();
-    name_ok && sh.cell(r.target_cell).is_some_and(|c| c.formula.is_none() && c.py.is_none() && c.value == r.snapshot)
+    let payload_ok = r.snapshot.as_text().is_some_and(|key| {
+        d.wb.tensors.get(key).is_some() || gridcraft_functions::valid_tensor_payload(key)
+    });
+    name_ok && payload_ok && sh.cell(r.target_cell).is_some_and(|c| c.formula.is_none() && c.py.is_none() && c.value == r.snapshot)
 }
 
 fn binding_present(s: &Session, link: &TensorLink) -> bool {
@@ -108,6 +111,13 @@ fn binding_present(s: &Session, link: &TensorLink) -> bool {
 
 fn target_matches(s: &Session, link: &TensorLink) -> bool {
     doc(s, link.target_doc).is_some_and(|d| d.wb.tensor_links.contains(&link.record) && record_matches(d, &link.record))
+}
+
+/// History restores inert workbook data, never session authorization. Drop
+/// bindings whose exact destination record/payload no longer matches. Redo
+/// can restore the snapshot, but cannot resurrect a discarded binding.
+pub(crate) fn reconcile_history(s: &mut Session, uid: u64) {
+    s.tensor_links = s.tensor_links.iter().filter(|link| link.target_doc != uid || target_matches(s, link)).cloned().collect();
 }
 
 fn binding<'a>(s: &'a Session, uid: u64, record: &TensorLinkRecord) -> Option<&'a TensorLink> {
@@ -971,6 +981,51 @@ mod tests {
         plan.published(&mut s);
         let next = next_auto_refresh(&mut s).unwrap().unwrap();
         assert_ne!(next.target_doc(), b);
+    }
+
+    #[test]
+    fn undo_redo_does_not_restore_auto_refresh_consent() {
+        let mut s = Session::new();
+        let a = book(&mut s);
+        set(&mut s, "A1", "=TENSOR(1)");
+        book(&mut s);
+        s.execute("workspace.tensorLink", connect_params(a, "A1", "A1", "InputTensor")).unwrap();
+        s.execute("workspace.tensorAutoRefresh", json!({"name":"InputTensor","enabled":true})).unwrap();
+        s.execute("edit.undo", json!({})).unwrap();
+        assert!(s.doc().unwrap().wb.tensor_links.is_empty());
+        assert!(s.tensor_links.is_empty());
+        s.set_active(0);
+        set(&mut s, "A1", "=TENSOR(2)");
+        s.set_active(1);
+        s.execute("edit.redo", json!({})).unwrap();
+        assert_eq!(state(&mut s), "reconnect_required");
+        assert!(next_auto_refresh(&mut s).unwrap().is_none());
+        assert!(s.execute("workspace.tensorRefresh", json!({"name":"InputTensor"})).is_err());
+        s.execute("workspace.tensorRebind", json!({"name":"InputTensor","sourceDoc":a})).unwrap();
+        assert_eq!(state(&mut s), "stale");
+        assert!(next_auto_refresh(&mut s).unwrap().is_none());
+        s.execute("workspace.tensorRefresh", json!({"name":"InputTensor"})).unwrap();
+        assert_eq!(state(&mut s), "current");
+    }
+
+    #[test]
+    fn missing_destination_payload_refuses_refresh() {
+        let mut s = Session::new();
+        let a = book(&mut s);
+        set(&mut s, "A1", "=TENSOR(1)");
+        book(&mut s);
+        s.execute("workspace.tensorLink", connect_params(a, "A1", "A1", "InputTensor")).unwrap();
+        s.set_active(0);
+        set(&mut s, "A1", "=TENSOR(2)");
+        s.set_active(1);
+        let d = s.doc_mut().unwrap();
+        let before = d.wb.sheet(0).unwrap().value(CellRef::new(0, 0));
+        // Deliberately simulate a corrupt destination index in memory.
+        Arc::make_mut(&mut d.wb).tensors = TensorStore::default();
+        assert_eq!(state(&mut s), "destination_changed");
+        assert!(s.execute("workspace.tensorRefresh", json!({"name":"InputTensor"})).is_err());
+        assert!(s.execute("workspace.tensorAutoRefresh", json!({"name":"InputTensor","enabled":true})).is_err());
+        assert_eq!(s.doc().unwrap().wb.sheet(0).unwrap().value(CellRef::new(0, 0)), before);
     }
 
     #[test]

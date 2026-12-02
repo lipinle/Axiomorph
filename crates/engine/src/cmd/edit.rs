@@ -212,6 +212,11 @@ fn undo(s: &mut Session, p: &Json) -> Result<Json> {
     super::extra::keep_watch_list(&now, &mut d.wb);
     d.calc.rebuild(&d.wb);
     d.revision += 1;
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let uid = d.uid;
+        crate::tensor_workspace::reconcile_history(s, uid);
+    }
     Ok(json!({"undone": label}))
 }
 
@@ -234,6 +239,11 @@ fn redo(s: &mut Session, p: &Json) -> Result<Json> {
     super::extra::keep_watch_list(&now, &mut d.wb);
     d.calc.rebuild(&d.wb);
     d.revision += 1;
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let uid = d.uid;
+        crate::tensor_workspace::reconcile_history(s, uid);
+    }
     Ok(json!({"redone": label}))
 }
 
