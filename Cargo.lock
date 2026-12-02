@@ -480,6 +480,7 @@ dependencies = [
 name = "axiomorph-tensor"
 version = "0.1.0"
 dependencies = [
+ "craft-opc",
  "faer",
  "gridcraft-core",
  "ndarray",
